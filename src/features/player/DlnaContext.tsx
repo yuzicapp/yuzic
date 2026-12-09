@@ -1,7 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { getBackend } from '@/features/player/activeBackend';
-import { getMediaItemUrl } from '@/features/playback/playableMedia';
-import type { MediaItem } from '@/features/player/mediaItem';
+import { dlnaCastUrl, type CastUrlDeps } from '@/features/player/dlnaCastUrl';
+import { mediaHeadersForSong } from '@/features/player/mediaHeaders';
+import { streamSourceId } from '@/features/offline/streamId';
+import { playableCodec, playableQuality } from '@/features/playback/playableFormat';
+import { useLatestRef } from '@/features/playback/useLatestRef';
+import { useStreamQuality } from '@/features/playback/useStreamQuality';
+import { selectPreferredCodec } from '@/features/settings/playback/state';
+import { useSongsById } from '@/features/song/useSongsById';
+import { useApi } from '@/providers/registry/useApi';
+import { selectActiveServer } from '@/state/redux/selectors/serversSelectors';
 import { log } from '@/features/diagnostics/log';
 import { detailOf } from '@/features/diagnostics/errorDetail';
 
@@ -11,17 +20,6 @@ interface DlnaDevice {
   name: string;
   udn: string;
   avTransportUrl: string;
-}
-
-/**
- * DLNA casts a bare URL to a renderer over SOAP and has no way to send request
- * headers with it. A track that needs an `Authorization` header — a Plex behind
- * a Basic-auth proxy — would 401 at the renderer, so it must not be cast as a
- * URL that silently fails. Gate on the header the resolution path attaches
- * rather than re-deriving the server type here.
- */
-function requiresHeadersToPlay(item: MediaItem | null): boolean {
-  return !!item?.headers && Object.keys(item.headers).length > 0;
 }
 
 function xmlEscape(s: string): string {
@@ -85,6 +83,27 @@ export function DlnaProvider({ children }: { children: React.ReactNode }) {
   const activeDeviceRef = useRef<DlnaDevice | null>(null);
   useEffect(() => { activeDeviceRef.current = activeDevice; }, [activeDevice]);
 
+  // What the renderer is sent is rebuilt from the server, never the phone's
+  // own URL — see dlnaCastUrl. Read through a ref so the trackChange listener,
+  // subscribed once, always uses the current server and settings.
+  const api = useApi();
+  const songsById = useSongsById();
+  const activeServer = useSelector(selectActiveServer);
+  const streamQuality = useStreamQuality();
+  const preferredCodec = useSelector(selectPreferredCodec);
+  const castDeps = useLatestRef<CastUrlDeps>({
+    activeServerId: activeServer?.id,
+    streamUrlFor: nativeId => {
+      const song = songsById.get(nativeId);
+      return api.songs.buildStreamUrl(
+        song ? streamSourceId(song) : nativeId,
+        playableQuality({ mimeType: song?.audio?.mimeType }, streamQuality),
+        playableCodec(preferredCodec),
+      );
+    },
+    needsHeaders: url => !!mediaHeadersForSong(activeServer, { streamUrl: url }).headers,
+  });
+
   // When track changes, push new URL to the active renderer.
   useEffect(() => {
     // The backend's trackChange carries no payload — it says *that* the track
@@ -93,16 +112,17 @@ export function DlnaProvider({ children }: { children: React.ReactNode }) {
     // definition of "the current track" that could disagree with the UI's.
     const unsubscribe = getBackend().addListener(async (event) => {
       if (event.type !== 'trackChange') return;
-      const item = getBackend().getActiveMediaItem();
-      // A header-authenticated track cannot be cast as a bare URL — the
-      // renderer would 401. Leave it playing locally rather than pushing a URL
-      // that will fail silently on the device.
-      if (requiresHeadersToPlay(item)) return;
-      const url = item ? getMediaItemUrl(item) : '';
-      if (!url) return;
-
       const device = activeDeviceRef.current;
       if (!device) return;
+      const cast = dlnaCastUrl(getBackend().getActiveMediaItem(), castDeps.current);
+      // Nothing the renderer could open — a header-authenticated stream, or a
+      // file that exists only on this phone. Pushing it anyway would leave the
+      // renderer silent; say why in the log instead.
+      if (!cast.ok) {
+        log.player.warn('dlna track not castable', { detail: cast.reason });
+        return;
+      }
+      const url = cast.url;
       try {
         await soapAction(device.avTransportUrl, 'AVTransport', 'SetAVTransportURI',
           `<InstanceID>0</InstanceID><CurrentURI>${xmlEscape(url)}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>`
@@ -116,22 +136,19 @@ export function DlnaProvider({ children }: { children: React.ReactNode }) {
       }
     });
     return unsubscribe;
-  }, []);
+  }, [castDeps]);
 
   // ── DLNA connect/disconnect ──────────────────────────────────────────────
 
   const connectToDevice = useCallback(async (device: DlnaDevice) => {
     setIsConnecting(true);
     try {
-      const currentTrack = getBackend().getActiveMediaItem();
-      // See requiresHeadersToPlay: a Basic-auth Plex stream can't be cast to a
-      // URL-only renderer. Fail the connect explicitly rather than casting a
-      // URL that 401s with nothing to explain the silence.
-      if (requiresHeadersToPlay(currentTrack)) {
-        throw new Error('This server needs authentication that casting cannot send');
-      }
-      const currentUrl = currentTrack ? getMediaItemUrl(currentTrack) : '';
-      if (!currentUrl) throw new Error('No active track to cast');
+      // Fail the connect explicitly rather than casting a URL the renderer
+      // cannot open (a local download path, or a header-authenticated stream)
+      // and leaving it silent with nothing to explain why.
+      const cast = dlnaCastUrl(getBackend().getActiveMediaItem(), castDeps.current);
+      if (!cast.ok) throw new Error(cast.reason);
+      const currentUrl = cast.url;
 
       const uriRes = await soapAction(device.avTransportUrl, 'AVTransport', 'SetAVTransportURI',
         `<InstanceID>0</InstanceID><CurrentURI>${xmlEscape(currentUrl)}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>`
@@ -156,7 +173,7 @@ export function DlnaProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsConnecting(false);
     }
-  }, []);
+  }, [castDeps]);
 
   const disconnectDevice = useCallback(async () => {
     const device = activeDeviceRef.current;
