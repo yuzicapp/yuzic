@@ -289,6 +289,17 @@ uses it covered, once.
 Deezer is also one of the two external **sources** (with MusicBrainz) behind
 artist/album resolution — see `src/features/sources/registry.ts`.
 
+If you run a server that answers Deezer's API under a root of its own — a
+caching proxy, a mirror, or a family server that adds its own data — set that
+root (`https://host/deezer`) under **Settings › Sources › Deezer › Server
+address**. Every request then goes there path for path (`/chart/0/albums`,
+`/album/{id}`, …) instead of `api.deezer.com`, and the address is checked with
+`GET /genre` before it is saved. The 100 ms spacing stays, since such a server
+usually forwards to Deezer in the end. Each address gets its own catalogue
+cache, so answers from one are never served for the other. Cover images and
+preview clips are whatever URLs the answers carry; the app does not rewrite
+them.
+
 ### MusicBrainz
 
 `src/providers/integration/musicbrainz/` · **Search**
@@ -496,6 +507,8 @@ MMKV. Re-importing a file creates a distinct private copy; deleting files from
 the system picker source cannot break the imported copy.
 
 ### Deezer — `https://api.deezer.com`
+
+(Or the root of a Deezer-compatible server of your own, see [Deezer](#deezer).)
 
 No auth. `src/providers/integration/deezer/`.
 
