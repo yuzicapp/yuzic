@@ -19,6 +19,8 @@ jest.mock('@/providers/integration/deezer', () => ({
   getDeezerAlbum: jest.fn(),
   searchDeezerArtists: jest.fn(),
   searchDeezerAlbums: jest.fn(),
+  createDeezerClient: jest.fn(),
+  createDeezerCatalog: jest.fn(),
 }));
 jest.mock('@/providers/integration/musicbrainz', () => ({
   searchArtist: jest.fn(),
@@ -42,7 +44,7 @@ jest.mock('@/providers/integration/lastfm', () => ({ getLastFmArtistInfo: jest.f
 // guard doesn't mask the wiring this file is testing.
 jest.mock('@/constants/keys', () => ({ LASTFM_API_KEY: 'test-lastfm-key' }));
 
-import { deezerProvider } from './deezer';
+import { deezerProvider, deezerServerAnswers } from './deezer';
 import { musicbrainzProvider, musicbrainzServerAnswers } from './musicbrainz';
 import { lastfmProvider } from './lastfm';
 import { KEYLESS_INTEGRATIONS } from './keyless';
@@ -132,6 +134,74 @@ describe('deezer provider', () => {
 
   it('is reachable by construction — a keyless public API', async () => {
     expect(await deezerProvider.testConnection()).toEqual({ ok: true });
+  });
+
+  describe('with an address for a server of your own', () => {
+    afterEach(() => {
+      mockServerUrls = {};
+    });
+
+    it('asks that server, and not the public API', async () => {
+      mockServerUrls = { deezer: 'http://nas:8080/deezer' };
+      const client = { request: jest.fn() };
+      const own = { searchDeezerArtists: jest.fn().mockResolvedValue([]), searchDeezerAlbums: jest.fn().mockResolvedValue([]) };
+      (deezerApi.createDeezerClient as jest.Mock).mockReturnValue(client);
+      (deezerApi.createDeezerCatalog as jest.Mock).mockReturnValue(own);
+
+      await deezerProvider.capabilities['catalogue.search']?.('query', { artists: true, albums: true });
+
+      expect(deezerApi.createDeezerClient).toHaveBeenCalledWith({ serverUrl: 'http://nas:8080/deezer' });
+      expect(deezerApi.createDeezerCatalog).toHaveBeenCalledWith(client);
+      expect(own.searchDeezerArtists).toHaveBeenCalledWith('query', 4);
+      expect(own.searchDeezerAlbums).toHaveBeenCalledWith('query', 6);
+      expect(deezerApi.searchDeezerArtists).not.toHaveBeenCalled();
+      expect(deezerApi.searchDeezerAlbums).not.toHaveBeenCalled();
+    });
+
+    it('keeps one catalogue per address, so its cache lasts between calls', async () => {
+      mockServerUrls = { deezer: 'http://other:8080' };
+      const own = { searchDeezerArtists: jest.fn().mockResolvedValue([]), searchDeezerAlbums: jest.fn().mockResolvedValue([]) };
+      (deezerApi.createDeezerCatalog as jest.Mock).mockReturnValue(own);
+
+      await deezerProvider.capabilities['catalogue.search']?.('a', { artists: true, albums: false });
+      await deezerProvider.capabilities['catalogue.search']?.('b', { artists: true, albums: false });
+
+      expect(deezerApi.createDeezerCatalog).toHaveBeenCalledTimes(1);
+      expect(own.searchDeezerArtists).toHaveBeenCalledTimes(2);
+    });
+
+    it('treats a blank address as none', async () => {
+      mockServerUrls = { deezer: '   ' };
+      (deezerApi.searchDeezerArtists as jest.Mock).mockResolvedValue([]);
+
+      await deezerProvider.capabilities['catalogue.search']?.('query', { artists: true, albums: false });
+
+      expect(deezerApi.createDeezerCatalog).not.toHaveBeenCalled();
+      expect(deezerApi.searchDeezerArtists).toHaveBeenCalledWith('query', 4);
+    });
+  });
+
+  describe('checking a server address', () => {
+    it('is satisfied when the server lists genres the way Deezer does', async () => {
+      const own = { request: jest.fn().mockResolvedValue({ data: [{ id: 0, name: 'All' }] }) };
+      (deezerApi.createDeezerClient as jest.Mock).mockReturnValue(own);
+
+      await expect(deezerServerAnswers('http://nas:8080')).resolves.toBe(true);
+      expect(deezerApi.createDeezerClient).toHaveBeenCalledWith({ serverUrl: 'http://nas:8080' });
+      expect(own.request).toHaveBeenCalledWith('/genre');
+    });
+
+    it('is not when the answer has some other shape', async () => {
+      (deezerApi.createDeezerClient as jest.Mock).mockReturnValue({ request: jest.fn().mockResolvedValue({ ok: true }) });
+
+      await expect(deezerServerAnswers('http://nas:8080')).resolves.toBe(false);
+    });
+
+    it('is not when the request fails', async () => {
+      (deezerApi.createDeezerClient as jest.Mock).mockReturnValue({ request: jest.fn().mockRejectedValue(new Error('Deezer API error (404)')) });
+
+      await expect(deezerServerAnswers('http://nas:8080')).resolves.toBe(false);
+    });
   });
 });
 

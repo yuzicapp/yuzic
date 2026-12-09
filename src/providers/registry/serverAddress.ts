@@ -1,6 +1,7 @@
 import type { SourceId } from './sources';
 import { parseServerAddress } from './sources';
 import { musicbrainzServerAnswers } from './musicbrainz';
+import { deezerServerAnswers } from './deezer';
 
 /** Not exported: callers read the result of `checkServerAddress`, and an
  *  export nothing imports is one the architecture gate rightly refuses. */
@@ -11,6 +12,7 @@ type ServerAddressCheck =
 /** How each self-hostable source asks a server whether it is one of its own. */
 const ANSWERS: Partial<Record<SourceId, (address: string) => Promise<boolean>>> = {
   musicbrainz: musicbrainzServerAnswers,
+  deezer: deezerServerAnswers,
 };
 
 /**

@@ -3,17 +3,52 @@
  *
  * Keyless public API (`auth: { tier: 'none' }`), same as the source registry
  * it replaces — no client to inject, so this is a plain declaration rather
- * than a factory. Every capability below calls straight into the existing
- * `src/providers/integration/deezer` functions; nothing here talks to the
- * network itself.
+ * than a factory. Every capability below calls into the
+ * `src/providers/integration/deezer` catalogue for the server the user has
+ * chosen (see `currentDeezer`); the only request made here is the address
+ * check.
  */
-import {
-  searchDeezerArtists,
-  searchDeezerAlbums,
-  getDeezerAlbum,
-} from '@/providers/integration/deezer';
+import * as deezer from '@/providers/integration/deezer';
+import type { DeezerCatalog } from '@/providers/integration/deezer';
 import { sourceColor } from '@/constants/design';
+import { selectSourceServerUrls } from '@/features/settings/sources/state';
+import store from '@/state/redux/store';
 import type { IntegrationProvider } from '../contracts/Provider';
+
+/** The catalogue for the last address asked for, kept so its cache survives between calls. */
+let custom: { serverUrl: string; catalog: DeezerCatalog } | null = null;
+
+/**
+ * The catalogue for the server the user has chosen: their own when they have
+ * set an address for it, the public API otherwise.
+ *
+ * Read at the moment of the call, like MusicBrainz's, so a change in Settings
+ * applies to the next request. Unlike MusicBrainz's, a catalogue holds a
+ * cache and a limiter, so the one for an address is kept until the address
+ * changes rather than built per call.
+ */
+export function currentDeezer(): DeezerCatalog {
+  const serverUrl = selectSourceServerUrls(store.getState()).deezer?.trim();
+  if (!serverUrl) return deezer;
+  if (custom?.serverUrl !== serverUrl) {
+    custom = { serverUrl, catalog: deezer.createDeezerCatalog(deezer.createDeezerClient({ serverUrl })) };
+  }
+  return custom.catalog;
+}
+
+/**
+ * Whether a server answers like Deezer's API does, asked with the same client
+ * the app will use for it: the genre list is the smallest request whose
+ * answer has a known shape.
+ */
+export async function deezerServerAnswers(serverUrl: string): Promise<boolean> {
+  try {
+    const genres = await deezer.createDeezerClient({ serverUrl }).request<{ data?: unknown }>('/genre');
+    return Array.isArray(genres?.data);
+  } catch {
+    return false;
+  }
+}
 
 export const deezerProvider: IntegrationProvider = {
   kind: 'integration',
@@ -28,8 +63,8 @@ export const deezerProvider: IntegrationProvider = {
   capabilities: {
     'catalogue.search': async (query, kinds) => {
       const [artists, albums] = await Promise.all([
-        kinds.artists ? searchDeezerArtists(query, 4) : Promise.resolve([]),
-        kinds.albums ? searchDeezerAlbums(query, 6) : Promise.resolve([]),
+        kinds.artists ? currentDeezer().searchDeezerArtists(query, 4) : Promise.resolve([]),
+        kinds.albums ? currentDeezer().searchDeezerAlbums(query, 6) : Promise.resolve([]),
       ]);
       return {
         // Deezer has no second line worth showing for an artist, and an
@@ -38,7 +73,7 @@ export const deezerProvider: IntegrationProvider = {
         albums: albums.map(entity => ({ entity, subtitle: entity.artist.name })),
       };
     },
-    'catalogue.album': async nativeId => getDeezerAlbum(nativeId),
+    'catalogue.album': async nativeId => currentDeezer().getDeezerAlbum(nativeId),
   },
   // Keyless public API, reachable by construction — matches
   // `trivialTestConnection` in the source registry this replaces.

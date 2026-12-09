@@ -1,4 +1,4 @@
-import { deezerClient, DeezerApiError } from './client';
+import { createDeezerClient, deezerClient, DeezerApiError } from './client';
 
 const mockFetch = jest.fn();
 jest.mock('@/providers/http/fetchWithTimeout', () => ({
@@ -40,5 +40,33 @@ describe('deezerClient.request', () => {
     mockFetch.mockReturnValueOnce(respond({}, 503));
 
     await expect(deezerClient.request('/chart')).rejects.toThrow('Deezer API error (503)');
+  });
+});
+
+describe('createDeezerClient', () => {
+  beforeEach(() => mockFetch.mockReset());
+
+  it('asks the public API when no address is given', async () => {
+    mockFetch.mockReturnValueOnce(respond({ data: [] }));
+
+    await createDeezerClient().request('/genre');
+
+    expect(mockFetch).toHaveBeenCalledWith('https://api.deezer.com/genre');
+  });
+
+  it('asks a server of your own, path for path, under the root it was given', async () => {
+    mockFetch.mockReturnValueOnce(respond({ data: [] }));
+
+    await createDeezerClient({ serverUrl: ' https://nas:8443/deezer/ ' }).request('/chart/0/albums?limit=20');
+
+    expect(mockFetch).toHaveBeenCalledWith('https://nas:8443/deezer/chart/0/albums?limit=20');
+  });
+
+  it('treats a blank address as none', async () => {
+    mockFetch.mockReturnValueOnce(respond({ data: [] }));
+
+    await createDeezerClient({ serverUrl: '   ' }).request('/genre');
+
+    expect(mockFetch).toHaveBeenCalledWith('https://api.deezer.com/genre');
   });
 });

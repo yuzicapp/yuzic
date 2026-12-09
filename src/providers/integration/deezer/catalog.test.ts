@@ -1,4 +1,5 @@
-import { getDeezerAlbum, getDeezerArtistAlbums } from './catalog';
+import { createDeezerCatalog, getDeezerAlbum, getDeezerArtistAlbums } from './catalog';
+import { createDeezerClient } from './client';
 import { integrationProvenance } from '@/domain/identity/Provenance';
 import { makeLocalId } from '@/domain/identity/LocalId';
 import type { Artist } from '@/domain/entities/Artist';
@@ -93,5 +94,28 @@ describe('getDeezerAlbum', () => {
     const detail = await getDeezerAlbum('missing-unique');
 
     expect(detail).toBeNull();
+  });
+});
+
+describe('createDeezerCatalog', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('keeps its own cache, so a server of your own is never answered from the public one', async () => {
+    const fetchMock = jest.fn(async (url: string) =>
+      jsonResponse({ data: [{ id: url.startsWith('https://api.deezer.com') ? 1 : 2, title: url }] })
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const [fromPublic] = await createDeezerCatalog(createDeezerClient()).getDeezerChartAlbums(1);
+    const [fromOwn] = await createDeezerCatalog(createDeezerClient({ serverUrl: 'http://nas:8080' })).getDeezerChartAlbums(1);
+
+    expect(fromPublic.nativeId).toBe('1');
+    expect(fromOwn.nativeId).toBe('2');
+    expect(fetchMock.mock.calls.map(call => String(call[0]))).toEqual([
+      'https://api.deezer.com/chart/0/albums?limit=2',
+      'http://nas:8080/chart/0/albums?limit=2',
+    ]);
   });
 });
