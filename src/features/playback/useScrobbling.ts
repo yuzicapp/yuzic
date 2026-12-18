@@ -367,7 +367,7 @@ export function useScrobbling() {
    * implemented. Fire-and-forget; a failed ping is not user-visible.
    */
   const reportPlaybackProgress = useCallback((song: Song, positionMs: number, isPaused: boolean) => {
-    if (!plan.server) return;
+    if (!plan.server || openSessionIdRef.current !== song.nativeId) return;
     api.songs.reportPlaybackProgress?.(song.nativeId, positionMs, isPaused).catch(() => {});
   }, [plan, api]);
 

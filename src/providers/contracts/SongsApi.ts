@@ -77,8 +77,8 @@ export interface SongsApi {
    */
   reportNowPlaying?(songId: string): Promise<void>;
   /**
-   * Session reporting. Optional — Navidrome forwards through scrobble() and
-   * needs no pings. On Jellyfin/Emby these events *are* the scrobble (the
+   * Session reporting. Navidrome uses the playbackReport extension for
+   * presence only. On Jellyfin/Emby these events *are* the scrobble (the
    * plugins fire on Stopped), so Stop is sent on every departure from a track
    * the adapter was told started, not only the ones that earned a scrobble;
    * `positionMs` is the playhead, not listened time; `isPaused` is live.
