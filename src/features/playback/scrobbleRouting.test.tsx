@@ -391,6 +391,19 @@ describe('server session reporting', () => {
     return result
   }
 
+  it('reports progress only for the announced track, until it stops', async () => {
+    const result = await playing(makeStore(serverOf('navidrome')))
+    result.current.reportPlaybackProgress({ ...song, nativeId: 'other' }, 1000, false)
+    result.current.reportPlaybackProgress(song, 2000, true)
+    await act(async () => {
+      await result.current.scrobbleIfNeeded(song, { listenedSeconds: 2, startTime: 1_700_000_000 })
+    })
+    result.current.reportPlaybackProgress(song, 2000, false)
+
+    expect(mockSongsApi.reportPlaybackProgress.mock.calls).toEqual([['s1', 2000, true]])
+    expect(mockSongsApi.scrobble).not.toHaveBeenCalled()
+  })
+
   it('sends Stopped on a skip far below the scrobble threshold', async () => {
     const result = await playing(makeStore(serverOf('jellyfin')))
 

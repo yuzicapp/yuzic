@@ -233,11 +233,15 @@ destination, so a listen is never sent twice.
 
 | | Start | While playing | Departure |
 | --- | --- | --- | --- |
-| Subsonic/Navidrome | `scrobble.view?submission=false` | — | `scrobble.view?submission=true&time=` |
-| Jellyfin/Emby | `POST /Sessions/Playing` | `POST /Sessions/Playing/Progress` every 10s, `IsPaused` live | `POST /Users/{id}/PlayedItems/{item}` past the threshold, then `POST /Sessions/Playing/Stopped` |
-| Plex | `/:/timeline?state=playing` | `/:/timeline` every 10s | `/:/scrobble` past the threshold, then `/:/timeline?state=stopped` |
+| Subsonic/Navidrome | `scrobble.view?submission=false` | `reportPlayback.view` on pause, resume and every 10s where supported | `reportPlayback.view` with `stopped` where supported, plus `scrobble.view?submission=true&time=` past the threshold |
+| Jellyfin/Emby | `POST /Sessions/Playing` | `POST /Sessions/Playing/Progress` on pause, resume and every 10s, `IsPaused` live | `POST /Users/{id}/PlayedItems/{item}` past the threshold, then `POST /Sessions/Playing/Stopped` |
+| Plex | `/:/timeline?state=playing` | `/:/timeline` on pause, resume and every 10s | `/:/scrobble` past the threshold, then `/:/timeline?state=stopped` |
 
-Three things about that table are decisions rather than detail.
+**Navidrome counts a listen once.** On servers that advertise the OpenSubsonic
+[`playbackReport` extension](https://opensubsonic.github.io/docs/endpoints/reportplayback/),
+Yuzic reports song position in milliseconds and sends `ignoreScrobble=true`
+on every update. This keeps play counts on the same `scrobble.view` path as
+offline listens. Servers without the extension keep the two Subsonic calls.
 
 **The departure report is unconditional.** `Stopped` used to be sent only when
 the scrobble succeeded, so a skip below the threshold left the session open —
