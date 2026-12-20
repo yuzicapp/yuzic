@@ -114,7 +114,7 @@ export function createNavidromeClient(config: NavidromeClientConfig) {
    * A server that predates them, or fails to answer, has none — the request
    * then goes the plain Subsonic way, which every server accepts.
    */
-  function openSubsonicExtensions(): Promise<Set<string>> {
+  function openSubsonicExtensions(): Promise<ReadonlySet<string>> {
     extensions ??= request<{ "subsonic-response"?: { openSubsonicExtensions?: { name?: string }[] } }>(
       "getOpenSubsonicExtensions.view"
     )
@@ -231,6 +231,7 @@ export function createNavidromeClient(config: NavidromeClientConfig) {
 
   return {
     request,
+    openSubsonicExtensions,
     buildStreamUrl,
     buildAvatarUrl,
     serverUrl: baseUrl,
