@@ -7,7 +7,7 @@
  * list (`sources.ts`, purpose `artwork`): Cover Art Archive first, because it
  * matches an album by MusicBrainz id, then Deezer, which matches by name.
  */
-import * as deezer from '@/providers/integration/deezer';
+import { currentDeezer } from './deezer';
 import { fetchWithTimeout } from '@/providers/http/fetchWithTimeout';
 import type { CoverSource, CoverSubject } from '@/domain/entities/Cover';
 import { leadArtistName, normalizeName } from '@/domain/identity/matching';
@@ -86,13 +86,13 @@ const deezerCatalogue: CoverBackup = {
   async lookup(subject) {
     if (subject.kind === 'artist') {
       const name = leadArtistName(subject.name);
-      const match = await deezer.resolveDeezerArtistByName(name);
+      const match = await currentDeezer().resolveDeezerArtistByName(name);
       if (!match || !sameLeadArtist(match.name, name)) return null;
       return match.cover.kind === 'none' ? null : match.cover;
     }
     if (subject.kind !== 'album') return null;
     const artistName = leadArtistName(subject.artistName);
-    const match = await deezer.resolveDeezerAlbum(artistName, subject.title);
+    const match = await currentDeezer().resolveDeezerAlbum(artistName, subject.title);
     if (!match) return null;
     const sameAlbum =
       normalizeName(match.title) === normalizeName(subject.title) &&

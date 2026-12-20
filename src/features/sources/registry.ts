@@ -1,17 +1,7 @@
 import { useSelector } from 'react-redux'
 import { useQuery } from '@tanstack/react-query'
 import { QueryKeys } from '@/state/query/queryKeys'
-import {
-  resolveDeezerAlbum,
-  resolveDeezerArtistByName,
-  getDeezerAlbum,
-  getDeezerArtist,
-  getDeezerArtistAlbums,
-  getDeezerArtistTopTracks,
-  getDeezerRelatedArtists,
-  searchDeezerArtists,
-  searchDeezerAlbums,
-} from '@/providers/integration/deezer'
+import { currentDeezer } from '@/providers/registry/deezer'
 import { selectEnabledSourcesFor } from '@/features/settings/sources/state';
 import { currentMusicbrainzClient } from '@/providers/registry/musicbrainz'
 import { mapAlbum as mapMbAlbum } from '@/providers/integration/musicbrainz/mapAlbum'
@@ -190,13 +180,13 @@ const deezerSource: SourceDefinition = {
   // screens and search results. Home's Deezer shelves fetch on their own.
 
   async resolveArtist(name) {
-    const artist = await resolveDeezerArtistByName(name)
+    const artist = await currentDeezer().resolveDeezerArtistByName(name)
     if (!artist) return null
     return { source: 'deezer', id: artist.nativeId, name: artist.name, coverUrl: urlFromCover(artist.cover) }
   },
 
   async resolveArtistCandidates(name, limit) {
-    const artists = await searchDeezerArtists(name, limit)
+    const artists = await currentDeezer().searchDeezerArtists(name, limit)
     return artists.map(artist => ({
       source: 'deezer',
       id: artist.nativeId,
@@ -206,7 +196,7 @@ const deezerSource: SourceDefinition = {
   },
 
   async resolveAlbum(artist, title) {
-    const album = await resolveDeezerAlbum(artist, title)
+    const album = await currentDeezer().resolveDeezerAlbum(artist, title)
     if (!album) return null
     return { source: 'deezer', id: album.nativeId, title: album.title, artist: album.artist.name, coverUrl: urlFromCover(album.cover) }
   },
@@ -214,8 +204,8 @@ const deezerSource: SourceDefinition = {
   async resolveAlbumCandidates(artist, title, limit) {
     // The precise query first, as `resolveAlbum` does, then the loose one to
     // make up the numbers: the precise one misses on any spelling difference.
-    const precise = await searchDeezerAlbums(`artist:"${artist}" album:"${title}"`, limit)
-    const loose = precise.length < limit ? await searchDeezerAlbums(`${artist} ${title}`, limit) : []
+    const precise = await currentDeezer().searchDeezerAlbums(`artist:"${artist}" album:"${title}"`, limit)
+    const loose = precise.length < limit ? await currentDeezer().searchDeezerAlbums(`${artist} ${title}`, limit) : []
     const seen = new Set<string>()
     return [...precise, ...loose]
       .filter(album => !seen.has(album.nativeId) && Boolean(seen.add(album.nativeId)))
@@ -231,21 +221,21 @@ const deezerSource: SourceDefinition = {
   },
 
   async fetchAlbum(id) {
-    return getDeezerAlbum(id)
+    return currentDeezer().getDeezerAlbum(id)
   },
 
   async fetchArtistAlbums(artistId, limit, artistName) {
     const fallback = artistName ? stubDeezerArtist(artistId, artistName) : null
-    return getDeezerArtistAlbums(artistId, limit, fallback)
+    return currentDeezer().getDeezerArtistAlbums(artistId, limit, fallback)
   },
 
   async fetchArtist(id, mbid) {
-    const base = await getDeezerArtist(id)
+    const base = await currentDeezer().getDeezerArtist(id)
     if (!base) return null
     const [albums, topTracks, similarArtists] = await Promise.all([
-      getDeezerArtistAlbums(id, 80, base),
-      getDeezerArtistTopTracks(id, 10),
-      getDeezerRelatedArtists(id, 8),
+      currentDeezer().getDeezerArtistAlbums(id, 80, base),
+      currentDeezer().getDeezerArtistTopTracks(id, 10),
+      currentDeezer().getDeezerRelatedArtists(id, 8),
     ])
     const resolvedMbid = mbid ?? base.externalIds.mbid
     return {
@@ -262,8 +252,8 @@ const deezerSource: SourceDefinition = {
 
   async search(query, wants) {
     const [artists, albums] = await Promise.all([
-      wants.artists ? searchDeezerArtists(query, 4) : Promise.resolve([]),
-      wants.albums ? searchDeezerAlbums(query, 6) : Promise.resolve([]),
+      wants.artists ? currentDeezer().searchDeezerArtists(query, 4) : Promise.resolve([]),
+      wants.albums ? currentDeezer().searchDeezerAlbums(query, 6) : Promise.resolve([]),
     ])
     return {
       artists: artists.map(artist => ({

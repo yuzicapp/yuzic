@@ -1,4 +1,7 @@
-export { searchAlbumPreviews } from './albums';
+export { createDeezerClient } from './client';
+export type { DeezerConfig } from './client';
+export { createDeezerCatalog } from './catalog';
+export type { DeezerCatalog } from './catalog';
 export {
   getDeezerAlbum,
   getDeezerArtist,
@@ -11,6 +14,7 @@ export {
   getDeezerRelatedArtists,
   resolveDeezerAlbum,
   resolveDeezerArtistByName,
+  searchAlbumPreviews,
   searchDeezerAlbums,
   searchDeezerArtists,
 } from './catalog';

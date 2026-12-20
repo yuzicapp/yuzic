@@ -4,7 +4,7 @@
  * the other provider declarations, so those pages ask for "previews" or
  * "similar artists" and never name the company answering.
  */
-import * as deezer from '@/providers/integration/deezer';
+import { currentDeezer } from './deezer';
 import { getLastFmSimilarArtists } from '@/providers/integration/lastfm/getSimilarArtists';
 import { currentMusicbrainzClient } from './musicbrainz';
 import { LASTFM_API_KEY } from '@/constants/keys';
@@ -59,9 +59,9 @@ async function similarArtistNames(name: string, sources: SimilarArtistSources): 
     if (similar.length > 0) return similar.map(artist => artist.name);
   }
   if (sources.catalogue) {
-    const artist = await deezer.resolveDeezerArtistByName(name);
+    const artist = await currentDeezer().resolveDeezerArtistByName(name);
     if (artist) {
-      const related = await deezer.getDeezerRelatedArtists(artist.nativeId, 15);
+      const related = await currentDeezer().getDeezerRelatedArtists(artist.nativeId, 15);
       if (related.length > 0) return related.map(entry => entry.name);
     }
   }
@@ -89,7 +89,7 @@ export async function fetchAlbumPreviews(album: Album, songs: Song[]): Promise<R
   }
   if (Object.keys(embedded).length > 0) return embedded;
 
-  const catalogueTracks = await deezer.searchAlbumPreviews(album.artist.name, album.title);
+  const catalogueTracks = await currentDeezer().searchAlbumPreviews(album.artist.name, album.title);
   if (!catalogueTracks.length) return {};
 
   const byPosition: Record<number, string> = {};
@@ -203,9 +203,9 @@ export async function fetchPlaylistRecommendations(
 
     const trackGroupResults = await Promise.allSettled(
       shuffleArray(candidates).map(async name => {
-        const artist = await deezer.resolveDeezerArtistByName(name);
+        const artist = await currentDeezer().resolveDeezerArtistByName(name);
         if (!artist) return [] as Song[];
-        return deezer.getDeezerArtistTopTracks(artist.nativeId, 2);
+        return currentDeezer().getDeezerArtistTopTracks(artist.nativeId, 2);
       })
     );
     const trackGroups = trackGroupResults
@@ -248,6 +248,6 @@ export async function fetchPlaylistRecommendations(
 
 /** A catalogue album by its catalogue id — for a recommended track the user wants to download. */
 export async function fetchCatalogueAlbum(nativeId: string): Promise<Album | null> {
-  const detail = await deezer.getDeezerAlbum(nativeId);
+  const detail = await currentDeezer().getDeezerAlbum(nativeId);
   return detail?.album ?? null;
 }
