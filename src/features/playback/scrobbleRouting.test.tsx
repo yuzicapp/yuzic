@@ -489,6 +489,22 @@ describe('server session reporting', () => {
       .toBeLessThan(mockSongsApi.reportPlaybackStop.mock.invocationCallOrder[0])
   })
 
+  it('closes the session of a track that ended by itself, reported after the next one started', async () => {
+    // The outgoing report is deferred a second past the track change, so the
+    // next track has always announced itself by the time it runs.
+    const result = await playing(makeStore(serverOf('jellyfin')))
+    const next: Song = { ...song, nativeId: 's2', localId: makeLocalId('song', provenance, 's2') }
+
+    await act(async () => {
+      result.current.submitNowPlaying(next)
+      await result.current.scrobbleIfNeeded(song, { listenedSeconds: 200, startTime: 1_700_000_000 })
+    })
+
+    expect(mockSongsApi.reportPlaybackStop.mock.calls).toEqual([['s1', 200_000]])
+    result.current.reportPlaybackProgress(next, 1000, false)
+    expect(mockSongsApi.reportPlaybackProgress).toHaveBeenCalledWith('s2', 1000, false)
+  })
+
   it('closes the old session when the next track starts before markPlayed answers', async () => {
     let answer = () => {}
     mockSongsApi.scrobble.mockImplementationOnce(() => new Promise<void>(resolve => { answer = resolve }))

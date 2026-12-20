@@ -115,7 +115,8 @@ export function useScrobbling() {
   */
   const interruptedIdRef = useRef<string | null>(null);
   /*
-   The track the server currently believes this device is playing, if any.
+   Tracks announced to the server and not yet closed. A set: the next track is
+   announced before the last one's deferred report, and one slot lost that stop.
 
    This is the whole fix for the incident. `Stopped` used to be sent from
    inside the scrobble's success branch, after `markPlayed` — so a skip below
@@ -135,7 +136,7 @@ export function useScrobbling() {
    nothing to close, and the app does not reach for the server on the way out
    of a track the user asked it not to report.
   */
-  const openSessionIdRef = useRef<string | null>(null);
+  const openSessionsRef = useRef(new Set<string>());
 
   const resetLastScrobbled = useCallback(() => {
     lastScrobbledIdRef.current = null;
@@ -228,8 +229,7 @@ export function useScrobbling() {
 
     const leftAtSeconds = Math.max(0, Math.floor(opts.listenedSeconds));
     // Claimed before any await: the next track may announce itself during `markPlayed`.
-    const ownsSession = openSessionIdRef.current === song.nativeId;
-    if (ownsSession) openSessionIdRef.current = null;
+    const ownsSession = openSessionsRef.current.delete(song.nativeId);
     /*
      Two quantities, because `ListenEvent.seconds` was always documented as one
      of them and always delivered the other.
@@ -348,7 +348,7 @@ export function useScrobbling() {
       // exact failure being fixed here. Closing a session that was never
       // opened costs one request the server ignores; the other way round costs
       // a listener who is shown as playing a track they left an hour ago.
-      openSessionIdRef.current = song.nativeId;
+      openSessionsRef.current.add(song.nativeId);
       api.songs.reportNowPlaying?.(song.nativeId).catch(() => {});
     }
 
@@ -368,12 +368,12 @@ export function useScrobbling() {
    * implemented. Fire-and-forget; a failed ping is not user-visible.
    */
   const reportPlaybackProgress = useCallback((song: Song, positionMs: number, isPaused: boolean) => {
-    if (!plan.server || openSessionIdRef.current !== song.nativeId) return;
+    if (!plan.server || !openSessionsRef.current.has(song.nativeId)) return;
     api.songs.reportPlaybackProgress?.(song.nativeId, positionMs, isPaused).catch(() => {});
   }, [plan, api]);
 
   /** Whether the server currently believes this device is playing something. */
-  const hasOpenServerSession = useCallback(() => openSessionIdRef.current !== null, []);
+  const hasOpenServerSession = useCallback(() => openSessionsRef.current.size > 0, []);
 
   /**
    * Take ownership of a session this process did not open.
@@ -384,7 +384,7 @@ export function useScrobbling() {
    * `submitNowPlaying` and has no business here.
    */
   const adoptOpenServerSession = useCallback((songId: string) => {
-    openSessionIdRef.current = songId;
+    openSessionsRef.current.add(songId);
   }, []);
 
   return {
