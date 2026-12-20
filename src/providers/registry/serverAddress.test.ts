@@ -2,8 +2,12 @@ import { checkServerAddress } from './serverAddress';
 import { parseServerAddress } from './sources';
 
 const mockAnswers = jest.fn();
+const mockDeezerAnswers = jest.fn();
 jest.mock('./musicbrainz', () => ({
   musicbrainzServerAnswers: (...args: unknown[]) => mockAnswers(...args),
+}));
+jest.mock('./deezer', () => ({
+  deezerServerAnswers: (...args: unknown[]) => mockDeezerAnswers(...args),
 }));
 
 describe('parseServerAddress', () => {
@@ -33,7 +37,10 @@ describe('parseServerAddress', () => {
 });
 
 describe('checkServerAddress', () => {
-  beforeEach(() => mockAnswers.mockReset());
+  beforeEach(() => {
+    mockAnswers.mockReset();
+    mockDeezerAnswers.mockReset();
+  });
 
   it('says an address that is not a web address is invalid, without asking the network', async () => {
     await expect(checkServerAddress('musicbrainz', 'nas:5000')).resolves.toEqual({ ok: false, reason: 'invalid' });
@@ -59,8 +66,19 @@ describe('checkServerAddress', () => {
     expect(mockAnswers).toHaveBeenCalledWith('http://nas:5000');
   });
 
+  it('asks a Deezer address with the Deezer check, not the MusicBrainz one', async () => {
+    mockDeezerAnswers.mockResolvedValue(false);
+
+    await expect(checkServerAddress('deezer', 'http://nas:8080/deezer')).resolves.toEqual({
+      ok: false,
+      reason: 'unreachable',
+    });
+    expect(mockDeezerAnswers).toHaveBeenCalledWith('http://nas:8080/deezer');
+    expect(mockAnswers).not.toHaveBeenCalled();
+  });
+
   it('accepts a well-formed address for a source with nothing to ask it', async () => {
-    await expect(checkServerAddress('deezer', 'http://nas:5000')).resolves.toEqual({
+    await expect(checkServerAddress('lrclib', 'http://nas:5000')).resolves.toEqual({
       ok: true,
       address: 'http://nas:5000',
     });

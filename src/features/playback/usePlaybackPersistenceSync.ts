@@ -190,6 +190,18 @@ export function usePlaybackPersistenceSync({
   }, [isPlaying, snapshot.currentSong, persistence, reportPlaybackProgress, resetLastScrobbled,
     scrobbleOutgoing, session, nowPlaying, writeCheckpoint]);
 
+  // A pause and resume can both fall between two ticks. Neither should wait
+  // for the next heartbeat, which restarts its timer on each change.
+  const previousPlaying = useRef(isPlaying);
+  useEffect(() => {
+    if (previousPlaying.current === isPlaying) return;
+    previousPlaying.current = isPlaying;
+    const resource = session.currentResource();
+    if (resource) {
+      reportPlaybackProgress(resource.song, Math.floor(getBackend().getProgress().position * 1000), !isPlaying);
+    }
+  }, [isPlaying, reportPlaybackProgress, session]);
+
   useEffect(() => {
     session.setIsPlaying(isPlaying);
     // Saved immediately on pause, so a kill while paused resumes exactly

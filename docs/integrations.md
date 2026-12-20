@@ -159,6 +159,14 @@ mapper reports a real gap rather than a URL that 404s — Navidrome 0.64+ omits
 `coverArt`, Jellyfin/Emby report no `ImageTags.Primary` — and names the item,
 so cover resolution can try the library's copy and then the Artwork backups.
 
+**Subsonic lyrics come from two endpoints.** OpenSubsonic's
+`getLyricsBySongId.view` first: it can return several lists (synced beside
+plain, or one per language), and the app takes a synced one with lines, else
+the first plain one with lines — reading only the first list hid lyrics another
+list had (#316). A server that refuses that endpoint gets plain Subsonic's
+`getLyrics.view`, asked by the artist and title `getSong.view` reports; its one
+string is split into plain lines, or parsed as LRC when it carries timings.
+
 ### Client certificates (mTLS)
 
 For a server behind a reverse proxy that asks the *client* to prove who it is.
@@ -233,11 +241,15 @@ destination, so a listen is never sent twice.
 
 | | Start | While playing | Departure |
 | --- | --- | --- | --- |
-| Subsonic/Navidrome | `scrobble.view?submission=false` | — | `scrobble.view?submission=true&time=` |
-| Jellyfin/Emby | `POST /Sessions/Playing` | `POST /Sessions/Playing/Progress` every 10s, `IsPaused` live | `POST /Users/{id}/PlayedItems/{item}` past the threshold, then `POST /Sessions/Playing/Stopped` |
-| Plex | `/:/timeline?state=playing` | `/:/timeline` every 10s | `/:/scrobble` past the threshold, then `/:/timeline?state=stopped` |
+| Subsonic/Navidrome | `scrobble.view?submission=false` | `reportPlayback.view` on pause, resume and every 10s where supported | `reportPlayback.view` with `stopped` where supported, plus `scrobble.view?submission=true&time=` past the threshold |
+| Jellyfin/Emby | `POST /Sessions/Playing` | `POST /Sessions/Playing/Progress` on pause, resume and every 10s, `IsPaused` live | `POST /Users/{id}/PlayedItems/{item}` past the threshold, then `POST /Sessions/Playing/Stopped` |
+| Plex | `/:/timeline?state=playing` | `/:/timeline` on pause, resume and every 10s | `/:/scrobble` past the threshold, then `/:/timeline?state=stopped` |
 
-Three things about that table are decisions rather than detail.
+**Navidrome counts a listen once.** On servers that advertise the OpenSubsonic
+[`playbackReport` extension](https://opensubsonic.github.io/docs/endpoints/reportplayback/),
+Yuzic reports song position in milliseconds and sends `ignoreScrobble=true`
+on every update. This keeps play counts on the same `scrobble.view` path as
+offline listens. Servers without the extension keep the two Subsonic calls.
 
 **The departure report is unconditional.** `Stopped` used to be sent only when
 the scrobble succeeded, so a skip below the threshold left the session open —
@@ -288,6 +300,17 @@ uses it covered, once.
 
 Deezer is also one of the two external **sources** (with MusicBrainz) behind
 artist/album resolution — see `src/features/sources/registry.ts`.
+
+If you run a server that answers Deezer's API under a root of its own — a
+caching proxy, a mirror, or a family server that adds its own data — set that
+root (`https://host/deezer`) under **Settings › Sources › Deezer › Server
+address**. Every request then goes there path for path (`/chart/0/albums`,
+`/album/{id}`, …) instead of `api.deezer.com`, and the address is checked with
+`GET /genre` before it is saved. The 100 ms spacing stays, since such a server
+usually forwards to Deezer in the end. Each address gets its own catalogue
+cache, so answers from one are never served for the other. Cover images and
+preview clips are whatever URLs the answers carry; the app does not rewrite
+them.
 
 ### MusicBrainz
 
@@ -496,6 +519,8 @@ MMKV. Re-importing a file creates a distinct private copy; deleting files from
 the system picker source cannot break the imported copy.
 
 ### Deezer — `https://api.deezer.com`
+
+(Or the root of a Deezer-compatible server of your own, see [Deezer](#deezer).)
 
 No auth. `src/providers/integration/deezer/`.
 

@@ -116,14 +116,14 @@ type Harness = ReturnType<typeof makeHarness>
  */
 async function mount(harness: Harness, isPlaying: boolean, { load = true } = {}) {
   return renderHook(
-    () => usePlaybackPersistenceSync({
+    (playing: boolean) => usePlaybackPersistenceSync({
       session: harness.session,
       snapshot: load ? harness.loaded : harness.empty,
-      isPlaying,
+      isPlaying: playing,
       services: harness.services,
       scrobbleOutgoing: async () => {},
     }),
-    { wrapper: wrapperFor(makeStore()) }
+    { initialProps: isPlaying, wrapper: wrapperFor(makeStore()) }
   )
 }
 
@@ -145,6 +145,22 @@ afterEach(() => { jest.useRealTimers() })
  * still for twenty minutes.
  */
 describe('pause reporting', () => {
+  it('reports a pause and resume between heartbeats, once per change', async () => {
+    const harness = makeHarness()
+    const view = await mount(harness, true)
+
+    mockProgress.position = 4.125
+    await view.rerender(false)
+    await view.rerender(false)
+    mockProgress.position = 4.25
+    await view.rerender(true)
+
+    expect(harness.reportPlaybackProgress.mock.calls).toEqual([
+      [song, 4125, true],
+      [song, 4250, false],
+    ])
+  })
+
   it('tells the server the track is paused, and keeps saying so', async () => {
     const harness = makeHarness()
     mockProgress.position = 42
@@ -305,8 +321,8 @@ describe('finishing a listen the last run could not', () => {
     const harness = makeHarness()
     const rendered = await mount(harness, false)
 
-    await act(async () => { rendered.rerender(undefined) })
-    await act(async () => { rendered.rerender(undefined) })
+    await rendered.rerender(false)
+    await rendered.rerender(false)
 
     // A return from the background is not a launch. It does not remount, so
     // it never reaches this — which is what keeps a screen-lock from being

@@ -47,7 +47,7 @@ import { getGenres } from "./genres/getGenres";
 
 import { getLyricsBySongId } from "./lyrics/getLyricsBySongId";
 import { getSong } from "./songs/getSong";
-import { scrobble, nowPlaying } from "./songs/scrobble";
+import { createPlaybackReporter } from "./songs/playback";
 import { getTracks } from "./tracks/getTracks";
 import { getSimilarSongs } from "./similar/getSimilarSongs";
 import { getSimilarArtists as getNavidromeSimilarArtists } from "./similar/getSimilarArtists";
@@ -272,8 +272,7 @@ export const createNavidromeAdapter = (server: Server): ApiAdapter => {
 
   const songs: SongsApi = {
     get: async (id: string) => getSong(client, id, provenance),
-    scrobble: async (songId, timestamp) => scrobble(client, songId, timestamp),
-    reportNowPlaying: async (songId) => nowPlaying(client, songId),
+    ...createPlaybackReporter(client),
     buildStreamUrl: (songId, quality, codec) => client.buildStreamUrl(songId, quality, codec),
     scrobbleKind: 'scrobble',
     transcodes: true,

@@ -7,7 +7,7 @@
  * its badge, its shelves and how they are built, and the fetchers behind them
  * are named for what they return. Feature code renders whatever is declared.
  */
-import * as deezer from '@/providers/integration/deezer';
+import { currentDeezer } from './deezer';
 // The recommendation modules directly, not the barrel: the barrel also carries
 // scrobbling, which reads the app version at import and has no place in Home.
 import { getLBSimilarArtists } from '@/providers/integration/listenbrainz/recommendations/getSimilarArtists';
@@ -82,9 +82,9 @@ export const HOME_SOURCE_TIERS: readonly HomeSourceTier[] = [
 
 // --- The catalogue: charts, related artists and their albums ---------------
 
-export const fetchChartAlbums = (limit: number): Promise<Album[]> => deezer.getDeezerChartAlbums(limit);
+export const fetchChartAlbums = (limit: number): Promise<Album[]> => currentDeezer().getDeezerChartAlbums(limit);
 
-export const fetchChartArtists = (limit: number): Promise<Artist[]> => deezer.getDeezerChartArtists(limit);
+export const fetchChartArtists = (limit: number): Promise<Artist[]> => currentDeezer().getDeezerChartArtists(limit);
 
 type CollectCoveredAlbumsOptions = {
   targetAlbums: number;
@@ -106,7 +106,7 @@ async function collectCoveredAlbumsForArtists(
   for (let i = 0; i < artists.length && albums.length < targetAlbums; i += artistBatchSize) {
     const results = await Promise.allSettled(
       artists.slice(i, i + artistBatchSize).map(async artist => {
-        const artistAlbums = await deezer.getDeezerArtistAlbums(artist.nativeId, albumsPerArtist, artist);
+        const artistAlbums = await currentDeezer().getDeezerArtistAlbums(artist.nativeId, albumsPerArtist, artist);
         return artistAlbums.find(a => a.cover.kind !== 'none') ?? null;
       })
     );
@@ -128,9 +128,9 @@ export async function fetchAlbumsLikeArtist(
   libraryArtistNames: Set<string>,
   { relatedLimit, targetAlbums }: { relatedLimit: number; targetAlbums: number }
 ): Promise<Album[]> {
-  const seed = await deezer.resolveDeezerArtistByName(artistName);
+  const seed = await currentDeezer().resolveDeezerArtistByName(artistName);
   if (!seed) return [];
-  const related = await deezer.getDeezerRelatedArtists(seed.nativeId, relatedLimit);
+  const related = await currentDeezer().getDeezerRelatedArtists(seed.nativeId, relatedLimit);
   const fresh = related.filter(artist => !libraryArtistNames.has(artist.name.toLowerCase()));
   return collectCoveredAlbumsForArtists(fresh, { targetAlbums });
 }
@@ -169,13 +169,13 @@ export async function fetchAlbumsForGenre(
   const albums: Album[] = [];
   if (seedArtistNames.length > 0) {
     const seedArtists = (await Promise.allSettled(
-      seedArtistNames.slice(0, HOME_SEED_ARTISTS).map(name => deezer.resolveDeezerArtistByName(name))
+      seedArtistNames.slice(0, HOME_SEED_ARTISTS).map(name => currentDeezer().resolveDeezerArtistByName(name))
     ))
       .map(result => result.status === 'fulfilled' ? result.value : null)
       .filter((artist): artist is NonNullable<typeof artist> => Boolean(artist));
 
     const relatedGroups = await Promise.allSettled(
-      seedArtists.map(seed => deezer.getDeezerRelatedArtists(seed.nativeId, HOME_RELATED_PER_SEED))
+      seedArtists.map(seed => currentDeezer().getDeezerRelatedArtists(seed.nativeId, HOME_RELATED_PER_SEED))
     );
 
     const seenArtists = new Set<string>();
@@ -193,11 +193,11 @@ export async function fetchAlbumsForGenre(
 
   if (albums.length >= itemCount) return albums;
 
-  const genreList = await deezer.getDeezerGenreList();
+  const genreList = await currentDeezer().getDeezerGenreList();
   const genreId = findCatalogueGenreId(genre, genreList);
   if (!genreId) return albums;
 
-  const artists = await deezer.getDeezerArtistsByGenreId(genreId, HOME_GENRE_ARTIST_LIMIT);
+  const artists = await currentDeezer().getDeezerArtistsByGenreId(genreId, HOME_GENRE_ARTIST_LIMIT);
   const fresh = artists.filter(a => !libraryArtistNames.has(a.name.toLowerCase()));
 
   albums.push(...await collectCoveredAlbumsForArtists(fresh, {

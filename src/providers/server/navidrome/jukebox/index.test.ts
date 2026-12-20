@@ -92,23 +92,26 @@ describe('getPlaylist', () => {
 });
 
 describe('setPlaylist', () => {
-  it('sends the first id as `id` and the rest joined as `ids` — one round trip for large playlists', async () => {
+  // Navidrome reads only repeated `id`. The old `id` plus comma-joined `ids`
+  // left the jukebox with the first song alone.
+  it('sends every song as a repeated `id`, in order, by POST', async () => {
     const { client, request } = makeClient({ jukeboxStatus: { currentIndex: 0, playing: false } });
     await setPlaylist(client, ['s1', 's2', 's3']);
-    expect(request).toHaveBeenCalledWith('jukeboxControl.view', {
-      action: 'set',
-      id: 's1',
-      ids: 's2,s3',
-    });
+    expect(request).toHaveBeenCalledWith(
+      'jukeboxControl.view',
+      { action: 'set', id: ['s1', 's2', 's3'] },
+      { method: 'POST' },
+    );
   });
 
-  it('sends `ids` only when there is more than one id', async () => {
+  it('sends a single song the same way', async () => {
     const { client, request } = makeClient({ jukeboxStatus: {} });
     await setPlaylist(client, ['single']);
-    expect(request).toHaveBeenCalledWith('jukeboxControl.view', {
-      action: 'set',
-      id: 'single',
-    });
+    expect(request).toHaveBeenCalledWith(
+      'jukeboxControl.view',
+      { action: 'set', id: ['single'] },
+      { method: 'POST' },
+    );
   });
 
   it('routes an empty setPlaylist through `clear` — the two are semantically the same', async () => {
@@ -122,11 +125,11 @@ describe('addToPlaylist', () => {
   it('appends via `add` when there are ids', async () => {
     const { client, request } = makeClient({ jukeboxStatus: {} });
     await addToPlaylist(client, ['a', 'b']);
-    expect(request).toHaveBeenCalledWith('jukeboxControl.view', {
-      action: 'add',
-      id: 'a',
-      ids: 'b',
-    });
+    expect(request).toHaveBeenCalledWith(
+      'jukeboxControl.view',
+      { action: 'add', id: ['a', 'b'] },
+      { method: 'POST' },
+    );
   });
 
   it('no-ops an empty add by reading status instead — nothing to send', async () => {

@@ -39,7 +39,7 @@ export type SourceServerUrls = Partial<Record<SourceId, string>>;
  * one. The address is asked for on the source's own sheet, so the screen only
  * needs to know that a source can take one, not which source it is.
  */
-const SELF_HOSTABLE: readonly SourceId[] = ['musicbrainz'];
+const SELF_HOSTABLE: readonly SourceId[] = ['musicbrainz', 'deezer'];
 
 /**
  * Sources that only work when a key was compiled into the build, and the key

@@ -107,25 +107,22 @@ function normalizeEntries(container: RawJukeboxContainer): JukeboxEntry[] {
 async function call(
   client: NavidromeClient,
   action: JukeboxAction,
-  extraParams: Record<string, string | number> = {},
+  extraParams: Record<string, string | number | readonly string[]> = {},
+  options?: { method: 'POST' },
 ): Promise<RawJukeboxContainer> {
-  // Subsonic accepts repeated `id` params to name multiple tracks. The
-  // Navidrome client's request layer flattens params through URLSearchParams,
-  // which drops one of the duplicates, so ids are pre-serialised into the
-  // request URL here via a joined `id` list under a different key encoded by
-  // the server as needed. In practice both Navidrome and airsonic accept a
-  // repeated `id` when spelled out — see {@link callWithIds}.
-  const raw = await client.request<SubsonicEnvelope<{ jukeboxStatus?: RawJukeboxContainer; jukeboxPlaylist?: RawJukeboxContainer }>>(
-    'jukeboxControl.view',
-    { action, ...extraParams },
-  );
+  const params = { action, ...extraParams };
+  const raw = await (options
+    ? client.request<JukeboxResponse>('jukeboxControl.view', params, options)
+    : client.request<JukeboxResponse>('jukeboxControl.view', params));
   const body = unwrap(raw);
   return body.jukeboxPlaylist ?? body.jukeboxStatus ?? {};
 }
 
-// Subsonic ids for `set`/`add` are conveyed as repeated `id` query params.
-// The shared request helper collapses duplicates — this path builds the
-// query string itself so the server sees every id.
+type JukeboxResponse = SubsonicEnvelope<{ jukeboxStatus?: RawJukeboxContainer; jukeboxPlaylist?: RawJukeboxContainer }>;
+
+// Subsonic names the songs for `set`/`add` as repeated `id` params, one per
+// song, and Navidrome reads nothing else: the old `id` plus comma-joined `ids`
+// kept only the first song. The client repeats a key for an array value.
 async function callWithIds(
   client: NavidromeClient,
   action: 'set' | 'add',
@@ -135,14 +132,9 @@ async function callWithIds(
     // `set` with no ids means "clear"; `add` with none is a no-op status read.
     return action === 'set' ? call(client, 'clear') : call(client, 'get');
   }
-  // Fall back to the general helper for the first id, then send additional
-  // ids as a comma-joined list. Some Subsonic implementations parse either
-  // form; this keeps the wire footprint tiny for large playlists.
-  const [first, ...rest] = ids;
-  return call(client, action, {
-    id: first,
-    ...(rest.length ? { ids: rest.join(',') } : {}),
-  });
+  // POST, so a long playlist goes in the body where the server takes a form
+  // there, rather than outgrowing a reverse proxy's URL limit.
+  return call(client, action, { id: ids }, { method: 'POST' });
 }
 
 export async function getStatus(client: NavidromeClient): Promise<JukeboxStatus> {

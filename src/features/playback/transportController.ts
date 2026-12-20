@@ -48,9 +48,10 @@ export interface TransportDeps {
   repeatMode: () => RepeatModeState;
   isPlaying: () => boolean;
   /**
-   * Report the outgoing track's listen before the new one starts. Awaited: a
-   * scrobble raised after the position has already moved is a scrobble with
-   * the wrong number on it.
+   * Report the outgoing track's listen before the new one starts. Called, not
+   * awaited: it must read everything it needs before it first yields, because
+   * the track changes straight after. The promise is the server's answer, and
+   * a button press cannot wait for that.
    */
   scrobbleOutgoing: (listenedSeconds: number) => Promise<void>;
   /** Point the provider's own index and current-song state at `index`. */
@@ -99,12 +100,17 @@ export function createTransportController(deps: TransportDeps): TransportControl
    * to resume; the meter is closed here, before anything resets the listen,
    * because how much was *heard* is what any scrobble threshold is actually
    * about, and it is not recoverable a second later.
+   *
+   * Sent without waiting for it to arrive. Skips used to await the server, up
+   * to the thirty second request timeout, so on a slow connection the button
+   * did nothing and then skipped whatever was playing by the time it answered
+   * (#320).
    */
   const reportOutgoing = () => {
     const leftAt = Math.floor(position());
     const leaving = deps.currentResource();
     if (leaving) finishListen(leaving.song.nativeId, leftAt);
-    return deps.scrobbleOutgoing(leftAt);
+    deps.scrobbleOutgoing(leftAt).catch(() => {});
   };
 
   /** Resume only what was already playing: a skip made while paused stays paused. */
@@ -114,7 +120,7 @@ export function createTransportController(deps: TransportDeps): TransportControl
 
   return {
     async skipToNext() {
-      await reportOutgoing();
+      reportOutgoing();
       const next = deps.currentIndex() + 1;
       // Past the end is the end, unless repeat is going to wrap it.
       if (next >= deps.queueLength() && deps.repeatMode() !== 'all') return;
@@ -129,7 +135,7 @@ export function createTransportController(deps: TransportDeps): TransportControl
     },
 
     async skipToPrevious() {
-      await reportOutgoing();
+      reportOutgoing();
       if (deps.currentIndex() <= 0) return;
       if (deps.remoteOwnsPlayback()) {
         await deps.sink.skipTo(deps.currentIndex() - 1);
@@ -146,7 +152,7 @@ export function createTransportController(deps: TransportDeps): TransportControl
       // listen for it would scrobble the same play twice, and restarting the
       // clock would stop the play in progress ever reaching the threshold.
       if (index !== deps.currentIndex()) {
-        await reportOutgoing();
+        reportOutgoing();
         deps.markNewListen();
       }
 

@@ -391,6 +391,19 @@ describe('server session reporting', () => {
     return result
   }
 
+  it('reports progress only for the announced track, until it stops', async () => {
+    const result = await playing(makeStore(serverOf('navidrome')))
+    result.current.reportPlaybackProgress({ ...song, nativeId: 'other' }, 1000, false)
+    result.current.reportPlaybackProgress(song, 2000, true)
+    await act(async () => {
+      await result.current.scrobbleIfNeeded(song, { listenedSeconds: 2, startTime: 1_700_000_000 })
+    })
+    result.current.reportPlaybackProgress(song, 2000, false)
+
+    expect(mockSongsApi.reportPlaybackProgress.mock.calls).toEqual([['s1', 2000, true]])
+    expect(mockSongsApi.scrobble).not.toHaveBeenCalled()
+  })
+
   it('sends Stopped on a skip far below the scrobble threshold', async () => {
     const result = await playing(makeStore(serverOf('jellyfin')))
 
@@ -474,6 +487,43 @@ describe('server session reporting', () => {
     expect(mockSongsApi.reportPlaybackStop).toHaveBeenCalledTimes(1)
     expect(mockSongsApi.scrobble.mock.invocationCallOrder[0])
       .toBeLessThan(mockSongsApi.reportPlaybackStop.mock.invocationCallOrder[0])
+  })
+
+  it('closes the session of a track that ended by itself, reported after the next one started', async () => {
+    // The outgoing report is deferred a second past the track change, so the
+    // next track has always announced itself by the time it runs.
+    const result = await playing(makeStore(serverOf('jellyfin')))
+    const next: Song = { ...song, nativeId: 's2', localId: makeLocalId('song', provenance, 's2') }
+
+    await act(async () => {
+      result.current.submitNowPlaying(next)
+      await result.current.scrobbleIfNeeded(song, { listenedSeconds: 200, startTime: 1_700_000_000 })
+    })
+
+    expect(mockSongsApi.reportPlaybackStop.mock.calls).toEqual([['s1', 200_000]])
+    result.current.reportPlaybackProgress(next, 1000, false)
+    expect(mockSongsApi.reportPlaybackProgress).toHaveBeenCalledWith('s2', 1000, false)
+  })
+
+  it('closes the old session when the next track starts before markPlayed answers', async () => {
+    let answer = () => {}
+    mockSongsApi.scrobble.mockImplementationOnce(() => new Promise<void>(resolve => { answer = resolve }))
+    const store = makeStore(serverOf('jellyfin'))
+    const { result } = await renderHook(() => useScrobbling(), { wrapper: wrapperFor(store) })
+    const next: Song = { ...song, nativeId: 's2', localId: makeLocalId('song', provenance, 's2') }
+
+    await act(async () => {
+      result.current.submitNowPlaying(song)
+      const leaving = result.current.scrobbleIfNeeded(song, { listenedSeconds: 180, startTime: 1_700_000_000 })
+      result.current.submitNowPlaying(next)
+      answer()
+      await leaving
+    })
+
+    expect(mockSongsApi.reportPlaybackStop).toHaveBeenCalledTimes(1)
+    expect(mockSongsApi.reportPlaybackStop).toHaveBeenCalledWith('s1', 180_000)
+    // The new track's session is untouched.
+    expect(result.current.hasOpenServerSession()).toBe(true)
   })
 
   it('still closes the session when the scrobble itself fails', async () => {
