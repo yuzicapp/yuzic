@@ -57,6 +57,7 @@ function harness(over: Partial<{
   localPosition: number;
   localDuration: number;
   jukeboxPosition: number;
+  scrobbleResult: Promise<void>;
 }> = {}): Harness {
   const queue = over.queue ?? [resource('1'), resource('2'), resource('3')];
   const engineCalls: { name: string; args: unknown[] }[] = [];
@@ -97,7 +98,7 @@ function harness(over: Partial<{
     currentIndex: () => over.currentIndex ?? 0,
     repeatMode: () => over.repeatMode ?? 'off',
     isPlaying: () => over.isPlaying ?? true,
-    scrobbleOutgoing: async seconds => { scrobbled.push(seconds); },
+    scrobbleOutgoing: seconds => { scrobbled.push(seconds); return over.scrobbleResult ?? Promise.resolve(); },
     setActive: (index, r) => { active.push({ index, id: r.song.nativeId }); },
     markNewListen: () => { newListens += 1; },
   };
@@ -246,6 +247,33 @@ describe('when a remote sink owns playback', () => {
     h.controller.jumpBy(30);
 
     expect(h.sinkCalls).toEqual([{ name: 'seek', args: [130] }]);
+  });
+});
+
+describe('when the server is slow to take the outgoing report', () => {
+  // #320: the skip waited for the server, so the button seemed dead and then
+  // acted on whatever was playing once the answer came.
+  const never = new Promise<void>(() => {});
+
+  it.each([
+    ['next', (c: Harness['controller']) => c.skipToNext(), 'skipToNext'],
+    ['previous', (c: Harness['controller']) => c.skipToPrevious(), 'skipToIndex'],
+    ['a chosen track', (c: Harness['controller']) => c.skipTo(2), 'skipToIndex'],
+  ] as const)('skips to %s at once', (_name, skip, command) => {
+    const h = harness({ currentIndex: 1, localPosition: 90, scrobbleResult: never });
+
+    void skip(h.controller);
+
+    expect(h.scrobbled).toEqual([90]);
+    expect(names(h.engineCalls)).toEqual([command, 'play']);
+  });
+
+  it('still skips when the report fails', async () => {
+    const h = harness({ scrobbleResult: Promise.reject(new Error('offline')) });
+
+    await h.controller.skipToNext();
+
+    expect(names(h.engineCalls)).toEqual(['skipToNext', 'play']);
   });
 });
 

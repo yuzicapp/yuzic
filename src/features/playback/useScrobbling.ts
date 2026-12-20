@@ -202,8 +202,6 @@ export function useScrobbling() {
    * resume point and, past ninety percent, the played flag.
    */
   const closeServerSession = useCallback(async (song: Song, positionSeconds: number) => {
-    if (openSessionIdRef.current !== song.nativeId) return;
-    openSessionIdRef.current = null;
     // Fire-and-forget by design: nothing the listener can see depends on it,
     // and a failure here must not stop the next track from starting.
     await api.songs.reportPlaybackStop?.(song.nativeId, Math.max(0, positionSeconds) * 1000)
@@ -229,6 +227,9 @@ export function useScrobbling() {
     if (!isScrobbleable(song.contentKind)) return;
 
     const leftAtSeconds = Math.max(0, Math.floor(opts.listenedSeconds));
+    // Claimed before any await: the next track may announce itself during `markPlayed`.
+    const ownsSession = openSessionIdRef.current === song.nativeId;
+    if (ownsSession) openSessionIdRef.current = null;
     /*
      Two quantities, because `ListenEvent.seconds` was always documented as one
      of them and always delivered the other.
@@ -326,7 +327,7 @@ export function useScrobbling() {
     };
 
     await submitEarnedScrobble();
-    await closeServerSession(song, leftAtSeconds);
+    if (ownsSession) await closeServerSession(song, leftAtSeconds);
     // Reported, so there is nothing left for the next launch to finish.
     clearListenCheckpointFor(song.nativeId, opts.startTime);
   }, [activeServer, plan, dispatch, api, queueScrobble, closeServerSession]);

@@ -489,6 +489,27 @@ describe('server session reporting', () => {
       .toBeLessThan(mockSongsApi.reportPlaybackStop.mock.invocationCallOrder[0])
   })
 
+  it('closes the old session when the next track starts before markPlayed answers', async () => {
+    let answer = () => {}
+    mockSongsApi.scrobble.mockImplementationOnce(() => new Promise<void>(resolve => { answer = resolve }))
+    const store = makeStore(serverOf('jellyfin'))
+    const { result } = await renderHook(() => useScrobbling(), { wrapper: wrapperFor(store) })
+    const next: Song = { ...song, nativeId: 's2', localId: makeLocalId('song', provenance, 's2') }
+
+    await act(async () => {
+      result.current.submitNowPlaying(song)
+      const leaving = result.current.scrobbleIfNeeded(song, { listenedSeconds: 180, startTime: 1_700_000_000 })
+      result.current.submitNowPlaying(next)
+      answer()
+      await leaving
+    })
+
+    expect(mockSongsApi.reportPlaybackStop).toHaveBeenCalledTimes(1)
+    expect(mockSongsApi.reportPlaybackStop).toHaveBeenCalledWith('s1', 180_000)
+    // The new track's session is untouched.
+    expect(result.current.hasOpenServerSession()).toBe(true)
+  })
+
   it('still closes the session when the scrobble itself fails', async () => {
     mockSongsApi.scrobble.mockRejectedValueOnce(new Error('unreachable'))
     const result = await playing(makeStore(serverOf('jellyfin')))
