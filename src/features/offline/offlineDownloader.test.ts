@@ -24,6 +24,7 @@ jest.mock('./filesystem', () => ({
 }));
 
 import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 
 const provenance = serverProvenance('srv-1');
 
@@ -125,5 +126,88 @@ describe('createOfflineDownloader', () => {
     await downloader.cancelOrphaned([wanted.localId, 'orphan']);
 
     expect(store.resumables().map(entry => entry.trackId)).toEqual([wanted.localId]);
+  });
+
+  /**
+   * Android appends to the partial whatever the server answers, so a server
+   * that ignores `Range` and sends the whole song leaves a file that plays
+   * the first part twice and reports too long a length (#318).
+   */
+  describe('continuing an interrupted download', () => {
+    const track = song('9');
+    const ok = (status: number) => ({ status, headers: { 'content-type': 'audio/mpeg' } });
+    let os: jest.ReplaceProperty<typeof Platform.OS>;
+
+    function interrupted(platform: 'android' | 'ios', partialSize: number) {
+      os = jest.replaceProperty(Platform, 'OS', platform);
+      (FileSystem.getInfoAsync as jest.Mock).mockResolvedValue({ exists: true, size: partialSize });
+      const resumeAsync = jest.fn();
+      const downloadAsync = jest.fn(async () => ok(200));
+      (FileSystem.createDownloadResumable as jest.Mock).mockReturnValue({ resumeAsync, downloadAsync });
+      const { store, downloader } = setup();
+      store.setResumables([{
+        trackId: track.localId, url: 'https://server.test/stream/9', fileUri: 'f', resumeData: '500', savedAt: Date.now(),
+      }]);
+      return { store, downloader, resumeAsync, downloadAsync };
+    }
+
+    const resumeDataSent = () => (FileSystem.createDownloadResumable as jest.Mock).mock.calls.map(call => call[4]);
+
+    afterEach(() => os.restore());
+
+    it('keeps the file when the server sent only the rest', async () => {
+      const { store, downloader, resumeAsync, downloadAsync } = interrupted('android', 500);
+      resumeAsync.mockResolvedValue(ok(206));
+
+      await downloader.downloadTrack(track);
+
+      expect(downloadAsync).not.toHaveBeenCalled();
+      expect(store.isDownloaded(track.localId)).toBe(true);
+      expect(store.resumables()).toEqual([]);
+    });
+
+    it.each([200, 416])('starts over when the server answers a resume with %s', async status => {
+      const { store, downloader, resumeAsync, downloadAsync } = interrupted('android', 500);
+      resumeAsync.mockResolvedValue(ok(status));
+
+      await downloader.downloadTrack(track);
+
+      expect(resumeAsync).toHaveBeenCalledTimes(1);
+      expect(downloadAsync).toHaveBeenCalledTimes(1);
+      expect(resumeDataSent()).toEqual(['500', undefined]);
+      expect(store.isDownloaded(track.localId)).toBe(true);
+    });
+
+    it('starts over when the partial is not the size the saved state says', async () => {
+      const { downloader, resumeAsync, downloadAsync } = interrupted('android', 800);
+
+      await downloader.downloadTrack(track);
+
+      expect(resumeAsync).not.toHaveBeenCalled();
+      expect(downloadAsync).toHaveBeenCalledTimes(1);
+      expect(resumeDataSent()).toEqual([undefined]);
+    });
+
+    it('does not resume a second time after a resume failed part-way', async () => {
+      const { downloader, resumeAsync, downloadAsync } = interrupted('android', 500);
+      resumeAsync.mockRejectedValue(new Error('connection reset'));
+
+      await downloader.downloadTrack(track);
+
+      expect(resumeAsync).toHaveBeenCalledTimes(1);
+      expect(downloadAsync).toHaveBeenCalledTimes(1);
+      expect(resumeDataSent()).toEqual(['500', undefined]);
+    });
+
+    it('takes a whole-file answer on iOS, where the system replaces the partial', async () => {
+      const { store, downloader, resumeAsync, downloadAsync } = interrupted('ios', 800);
+      resumeAsync.mockResolvedValue(ok(200));
+
+      await downloader.downloadTrack(track);
+
+      expect(resumeAsync).toHaveBeenCalledTimes(1);
+      expect(downloadAsync).not.toHaveBeenCalled();
+      expect(store.isDownloaded(track.localId)).toBe(true);
+    });
   });
 });

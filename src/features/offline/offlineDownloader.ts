@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 
 import type { Song } from '@/domain/entities/Song';
 import type { DownloadProgress } from './downloadProgress';
@@ -33,6 +34,21 @@ import { detailOf } from '@/features/diagnostics/errorDetail';
 
 const MAX_JOB_ATTEMPTS = 5;
 const CONCURRENT_TRACK_DOWNLOADS = 3;
+
+/**
+ * Whether the partial on disk is still exactly what `resumeData` describes.
+ *
+ * On Android `resumeData` is the partial's length, sent as the `Range` start,
+ * and the answer is appended to whatever the file holds by then. A partial
+ * that grew after the state was saved (the app was killed during a later
+ * attempt) would get the same bytes twice. On iOS it is the system's own
+ * record, and the system checks it.
+ */
+async function partialMatches(stagingPath: string, resumeData: string): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  const info = await FileSystem.getInfoAsync(stagingPath);
+  return info.exists && info.size === Number(resumeData);
+}
 
 /** A job as it is asked for; the queue stamps when. */
 type NewDownloadJob = Omit<PersistedDownloadJob, 'createdAt' | 'updatedAt'>;
@@ -90,29 +106,46 @@ export function createOfflineDownloader(deps: OfflineDownloaderDeps) {
       // Bytes already on disk from a run cut short — usable only against the
       // very same URL; see findUsableResumable.
       const saved = findUsableResumable(store.resumables(), trackId, streamUrl);
+      let resumeFrom = saved?.resumeData && await partialMatches(stagingPath, saved.resumeData)
+        ? saved.resumeData
+        : undefined;
       const headers = deps.requestHeaders(streamUrl);
 
-      const runWithSession = async (options: typeof BACKGROUND_FILE_OPTIONS) => {
+      const runWithSession = async (options: typeof BACKGROUND_FILE_OPTIONS, from?: string) => {
+        // Starting over truncates the partial, so state describing it is void.
+        if (!from) setResumables(removeResumable(store.resumables(), trackId));
         const resumable = FileSystem.createDownloadResumable(
           streamUrl,
           stagingPath,
           headers ? { ...options, headers } : options,
           ({ totalBytesWritten, totalBytesExpectedToWrite }) =>
             progress.report(trackId, totalBytesWritten, totalBytesExpectedToWrite),
-          saved?.resumeData,
+          from,
         );
         active.set(trackId, resumable);
-        return saved ? await resumable.resumeAsync() : await resumable.downloadAsync();
+        return from ? await resumable.resumeAsync() : await resumable.downloadAsync();
       };
 
       let result;
       try {
-        result = await runWithSession(BACKGROUND_FILE_OPTIONS);
+        result = await runWithSession(BACKGROUND_FILE_OPTIONS, resumeFrom);
       } catch (error) {
         // Every task on a session whose daemon is unreachable fails the same
         // way, so retry once on a foreground session before giving up.
         log.downloads.warn('background download session failed, retrying in the foreground', { trackId, detail: detailOf(error) });
-        result = await runWithSession(FOREGROUND_FILE_OPTIONS);
+        // Not resumed again on Android: the failed attempt may have added to
+        // the partial, and the saved offset is from before it did.
+        if (Platform.OS === 'android') resumeFrom = undefined;
+        result = await runWithSession(FOREGROUND_FILE_OPTIONS, resumeFrom);
+      }
+      // Android appends to the partial whatever the server answers. Only 206
+      // means it sent the rest; a 200 is the whole song, now sitting after the
+      // part already there, which plays the start twice and reports too long
+      // a length (#318). Transcoded streams answer this way. iOS replaces the
+      // partial itself.
+      if (result && resumeFrom && Platform.OS === 'android' && result.status !== 206) {
+        log.downloads.warn('server did not resume the download, starting over', { trackId, status: result.status });
+        result = await runWithSession(BACKGROUND_FILE_OPTIONS);
       }
       // Undefined when the transfer was cancelled or paused: nothing to record.
       if (!result) return;
