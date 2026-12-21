@@ -3097,7 +3097,7 @@ PODS:
     - Yoga
   - RNImageColors (1.5.2):
     - React-Core
-  - RNReanimated (4.3.0):
+  - RNReanimated (4.3.4):
     - boost
     - DoubleConversion
     - fast_float
@@ -3124,12 +3124,12 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/bridging
     - ReactCommon/turbomodule/core
-    - RNReanimated/apple (= 4.3.0)
-    - RNReanimated/common (= 4.3.0)
+    - RNReanimated/apple (= 4.3.4)
+    - RNReanimated/common (= 4.3.4)
     - RNWorklets
     - SocketRocket
     - Yoga
-  - RNReanimated/apple (4.3.0):
+  - RNReanimated/apple (4.3.4):
     - boost
     - DoubleConversion
     - fast_float
@@ -3159,7 +3159,7 @@ PODS:
     - RNWorklets
     - SocketRocket
     - Yoga
-  - RNReanimated/common (4.3.0):
+  - RNReanimated/common (4.3.4):
     - boost
     - DoubleConversion
     - fast_float
@@ -3953,7 +3953,7 @@ SPEC CHECKSUMS:
   RNCMaskedView: 63268de1986a098b5f4d1fb5b1bc1e97fade0aee
   RNGestureHandler: 0cf8485be75d3b363a6cba4aeab9cc4394057616
   RNImageColors: 9ac05083b52d5c350e6972650ae3ba0e556466c1
-  RNReanimated: 6b69a94db352e4dae7eb540f6fab60ff05c18508
+  RNReanimated: 3bcec103a4f8fcf36b23f19cc4932ca1b400f3de
   RNScreens: f865936b895044e568e629300951f8344157b421
   RNSVG: 8744ec9d5c0ca0f51cdd7a577c30ce01cd3d76b0
   RNWorklets: b48f8681196aa4cadd9a3976b1ab88b2b5ec63cf
