@@ -58,3 +58,18 @@ export function canStartCoverSlide(
   if (direction === 'previous') return currentIndex > 0;
   return currentIndex < queueLength - 1 || repeatMode === 'all';
 }
+
+/**
+ * How far below its resting place the player surface sits.
+ *
+ * Measured against the host, not the window. On Android the window height
+ * leaves out the system bars the app draws behind, so pushing the closed
+ * player down by it left the player's top edge showing across the bottom of
+ * the screen: a band under the dock (#259), or, where the bars are taller, an
+ * empty player background over the playing bar itself (#322). The window is
+ * only the fallback for the frame before the host has been laid out.
+ */
+export function surfaceOffset(expansion: number, hostHeight: number, windowHeight: number): number {
+  'worklet';
+  return (1 - expansion) * (hostHeight > 0 ? hostHeight : windowHeight);
+}

@@ -1,9 +1,10 @@
 import { onDark, shade, spacing } from '@/constants/design';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedStyle,
+  useSharedValue,
   Extrapolation,
 } from 'react-native-reanimated';
 import ImageColors from 'react-native-image-colors';
@@ -24,9 +25,8 @@ import { useLiveCoverAccent } from '@/features/theme/useLiveCoverAccent';
 import PlayingScreen from '@/features/player/PlayingScreen';
 import PlayingBackground from '@/features/player/components/PlayingBackground';
 import { useRadius } from '@/features/theme/useRadius';
-
 import { coverNeighbours } from '@/features/player/coverNeighbours';
-import { coverScale, coverSlideSettled } from '@/features/player/coverTransition';
+import { coverScale, coverSlideSettled, surfaceOffset } from '@/features/player/coverTransition';
 
 import {
   coverHandedOver,
@@ -168,16 +168,16 @@ export default function PlayerHost() {
     return () => subscription.remove();
   }, [isOpen, collapse]);
 
-  // Where this host starts in the window, so the bar's measured slot can be
-  // read in its coordinates. Measured rather than assumed to be the window's
-  // origin: that assumption is what puts the cover out of its slot wherever
-  // the host does not start at the very top of the window.
+  // Where the host starts and how tall it is, measured rather than taken from
+  // the window: the bar's slot is read in its frame, the player hides below it.
   const rootRef = useRef<View>(null);
-  const measureHostOrigin = useCallback(() => {
+  const hostHeight = useSharedValue(0);
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    hostHeight.value = event.nativeEvent.layout.height;
     rootRef.current?.measureInWindow((x, y) => {
       hostOrigin.value = { x, y };
     });
-  }, [hostOrigin]);
+  }, [hostHeight, hostOrigin]);
 
   // Faded in over the first stretch of scrolling, and only while the player
   // is up: the dock and the screens below have their own status bar.
@@ -186,7 +186,7 @@ export default function PlayerHost() {
   }));
 
   const surfaceStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - expansion.value) * height }],
+    transform: [{ translateY: surfaceOffset(expansion.value, hostHeight.value, height) }],
   }));
 
   // The screen's contents arrive after the surface has started rising, so the
@@ -304,7 +304,7 @@ export default function PlayerHost() {
   return (
     <View
       ref={rootRef}
-      onLayout={measureHostOrigin}
+      onLayout={handleLayout}
       style={StyleSheet.absoluteFill}
       pointerEvents={isOpen ? 'auto' : 'none'}
       // The dock underneath has to stay reachable whenever the player is not

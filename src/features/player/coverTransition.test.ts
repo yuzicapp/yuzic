@@ -1,4 +1,4 @@
-import { canStartCoverSlide, coverScale, coverSlideSettled } from './coverTransition';
+import { canStartCoverSlide, coverScale, coverSlideSettled, surfaceOffset } from './coverTransition';
 
 describe('coverSlideSettled', () => {
   it('holds the row still until playback has actually changed track', () => {
@@ -55,5 +55,28 @@ describe('canStartCoverSlide', () => {
     expect(canStartCoverSlide('next', 1, 3, 'off')).toBe(true);
     expect(canStartCoverSlide('previous', 1, 3, 'off')).toBe(true);
     expect(canStartCoverSlide('next', 2, 3, 'all')).toBe(true);
+  });
+});
+
+describe('surfaceOffset', () => {
+  // The host is taller than Android's window: it includes the bars the app
+  // draws behind, the window does not.
+  const host = 900;
+  const window = 840;
+
+  it('puts the closed player a whole host below, not a window below', () => {
+    expect(surfaceOffset(0, host, window)).toBe(host);
+  });
+
+  it('rests the open player at the top', () => {
+    expect(surfaceOffset(1, host, window)).toBe(0);
+  });
+
+  it('follows the finger in between', () => {
+    expect(surfaceOffset(0.5, host, window)).toBe(host / 2);
+  });
+
+  it('falls back to the window before the host is laid out', () => {
+    expect(surfaceOffset(0, 0, window)).toBe(window);
   });
 });
