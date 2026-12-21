@@ -3,9 +3,12 @@ import React, {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react';
+import type { View } from 'react-native';
 import type { CoverSource } from '@/domain/entities/Cover';
 import type { CoverSlideDirection } from '@/features/player/coverTransition';
 import {
@@ -27,7 +30,6 @@ import {
  * fading in, and the cover art travelling between the two.
  */
 
-/** A square of cover art, in window coordinates. */
 /** Where a cover sits, and, for the player's, the corner it is drawn with there. */
 type CoverRect = { x: number; y: number; size: number; radius?: number };
 
@@ -102,7 +104,8 @@ type PlayerExpansionValue = {
   expansion: SharedValue<number>;
   /** Where the bar draws its thumbnail, measured in window coordinates. */
   barCover: SharedValue<CoverRect>;
-  /** Where the full player draws its cover, measured in window coordinates. */
+  /** Where the full player draws its cover, relative to the player's own
+   *  surface and with the player scrolled to its top. */
   fullCover: SharedValue<CoverRect>;
   /** How far the full player's scroll view is from its top. The drag-to-collapse
    *  gesture reads this to know whether the finger should move the player or
@@ -129,12 +132,15 @@ type PlayerExpansionValue = {
   /**
    * Where the host draws the cover from, in window coordinates.
    *
-   * Both slots are measured with `measureInWindow`, but the cover is drawn
+   * The bar's slot is measured with `measureInWindow`, but the cover is drawn
    * inside the host's own view — so the two only agree where that view starts
-   * at the window's origin. Subtracting this makes the rects mean the same
+   * at the window's origin. Subtracting this makes the rect mean the same
    * thing on every platform instead of relying on that being true.
    */
   hostOrigin: SharedValue<{ x: number; y: number }>;
+  /** The surface the player's own slot is measured against. It fills the host,
+   *  so that slot needs no `hostOrigin` correction. */
+  surfaceRef: RefObject<View | null>;
   /** The frozen row for a skip that is in flight, or null between swipes. */
   coverSlide: CoverSlideState | null;
   beginCoverSlide: (direction: CoverSlideDirection, songId: string, strip: CoverStrip) => void;
@@ -175,6 +181,7 @@ export const PlayerExpansionProvider: React.FC<{ children: ReactNode }> = ({ chi
   const coverVisibility = useSharedValue(1);
   const coverSwipeX = useSharedValue(0);
   const hostOrigin = useSharedValue({ x: 0, y: 0 });
+  const surfaceRef = useRef<View>(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
@@ -238,6 +245,7 @@ export const PlayerExpansionProvider: React.FC<{ children: ReactNode }> = ({ chi
       coverVisibility,
       coverSwipeX,
       hostOrigin,
+      surfaceRef,
       coverSlide,
       beginCoverSlide,
       finishCoverSlide,
