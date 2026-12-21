@@ -1,10 +1,8 @@
 /**
- * The arithmetic behind measuring the cover's landing slot.
+ * When the cover's landing slot is worth measuring.
  *
- * Kept out of the component because it is the part that is easy to get wrong
- * and impossible to see going wrong: an error here is a few points of offset
- * during one animation, which reads as the artwork "not quite settling"
- * rather than as a bug with a number attached.
+ * Kept out of the component so the rule can be tested against the spring it is
+ * sized for.
  */
 
 /**
@@ -22,8 +20,8 @@ export const SETTLE_EPSILON = 0.001;
  *
  * `expansion >= 1` is the tempting form and the wrong one: a spring with
  * `overshootClamping: false` passes 1 at its highest speed and keeps going,
- * so that test is satisfied for the whole of the overshoot — the exact window
- * in which a measurement is least trustworthy.
+ * so that test is satisfied for the whole of the overshoot, before the player
+ * has arrived.
  */
 export function isAtRest(expansion: number): boolean {
   // A worklet because its only production caller is a `useAnimatedReaction`
@@ -34,30 +32,3 @@ export function isAtRest(expansion: number): boolean {
   'worklet';
   return Math.abs(expansion - 1) <= SETTLE_EPSILON || expansion <= SETTLE_EPSILON;
 }
-
-/**
- * Did the surface hold still between a measurement being asked for and the
- * answer arriving?
- *
- * `measureInWindow` answers a frame or more later. The position it reports
- * and the `expansion` read alongside it therefore describe two different
- * moments, and `restingSlotY` undoes the offset for exactly one of them — so
- * a measurement taken across any movement is skewed by the difference.
- */
-export const measurementHeldStill = (askedAt: number, answeredAt: number): boolean =>
-  Math.abs(answeredAt - askedAt) <= SETTLE_EPSILON;
-
-/**
- * Where the slot sits with the player open and unscrolled, given where it was
- * seen and what the surface was doing at the time.
- *
- * The surface is translated down by `(1 - expansion) * windowHeight` while it
- * is closed, and the list under it may be scrolled; both are undone so the
- * stored rect always means the same thing whenever it was taken.
- */
-export const restingSlotY = (
-  y: number,
-  expansion: number,
-  windowHeight: number,
-  scrollY: number,
-): number => y - (1 - expansion) * windowHeight + scrollY;

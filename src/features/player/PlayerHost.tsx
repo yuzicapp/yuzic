@@ -59,7 +59,7 @@ const STATUS_SCRIM_FADE = 24;
 export default function PlayerHost() {
   const {
     expansion, barCover, fullCover, scrollY, coverVisibility, coverSwipeX, hostOrigin,
-    coverSlide, finishCoverSlide, isOpen, hasOpened, collapse,
+    surfaceRef, coverSlide, finishCoverSlide, isOpen, hasOpened, collapse,
   } = usePlayerExpansion();
   const { height, width } = useWindowDimensions();
   // The travelling cover is laid out once at a fixed size and only ever
@@ -168,7 +168,7 @@ export default function PlayerHost() {
     return () => subscription.remove();
   }, [isOpen, collapse]);
 
-  // Where this host starts in the window, so the two measured slots can be
+  // Where this host starts in the window, so the bar's measured slot can be
   // read in its coordinates. Measured rather than assumed to be the window's
   // origin: that assumption is what puts the cover out of its slot wherever
   // the host does not start at the very top of the window.
@@ -214,17 +214,17 @@ export default function PlayerHost() {
     const ready = coverHandedOver(e, from, to);
     const scale = ready ? coverScale(from.size, to.size, e, REFERENCE_SIZE) : 1;
 
-    // Both slots were measured against the window, and the row is drawn inside
-    // this host. Subtracting where the host itself begins is what makes the
-    // two agree: where it does not start at the window's origin, a raw window
-    // rect lands the cover exactly that far out of its slot.
+    // The bar's slot was measured against the window, and the row is drawn
+    // inside this host, so where the host itself begins has to come off it. The
+    // player's slot is measured against the surface, which fills the host, and
+    // needs no such correction.
     const origin = hostOrigin.value;
 
     // The slot is measured with the player scrolled to the top, which is where
     // it always is when the player opens. Collapsing from a scrolled position
     // — the artist link, the hardware back button — would otherwise fly the
     // cover back from where the slot used to be rather than where it is.
-    const toY = to.y - origin.y - scrollY.value;
+    const toY = to.y - scrollY.value;
 
     return {
       // `ready` is about the handover; coverVisibility is about whether the
@@ -239,7 +239,7 @@ export default function PlayerHost() {
           // Divided by `scale` because it is applied inside the scaled frame,
           // so a raw value would move by scale-times the distance the finger did.
           translateX:
-            interpolate(e, [0, 1], [from.x - origin.x, to.x - origin.x], Extrapolation.CLAMP) +
+            interpolate(e, [0, 1], [from.x - origin.x, to.x], Extrapolation.CLAMP) +
             (coverSwipeX.value * e) / scale,
         },
         { translateY: interpolate(e, [0, 1], [from.y - origin.y, toY], Extrapolation.CLAMP) },
@@ -313,7 +313,7 @@ export default function PlayerHost() {
       accessibilityElementsHidden={!isOpen}
       importantForAccessibility={isOpen ? 'auto' : 'no-hide-descendants'}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, surfaceStyle]}>
+      <Animated.View ref={surfaceRef} style={[StyleSheet.absoluteFill, surfaceStyle]}>
         <PlayingBackground
           style={StyleSheet.absoluteFill}
           current={currentGradient}

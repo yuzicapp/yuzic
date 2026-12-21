@@ -21,7 +21,7 @@ import { hasDuration } from '@/domain/playback/ContentKind';
 import { CirclePlus } from 'lucide-react-native';
 import { usePlayerExpansion } from '@/features/player/PlayerExpansion';
 import { resolveCoverSwipe } from '../coverSwipe';
-import { isAtRest, measurementHeldStill, restingSlotY } from '../coverSlotMeasurement';
+import { isAtRest } from '../coverSlotMeasurement';
 import { canStartCoverSlide } from '../coverTransition';
 import Touchable from '@/components/Touchable';
 import { useRadius } from '@/features/theme/useRadius';
@@ -79,7 +79,7 @@ const PlayingMain: React.FC<PlayingMainProps> = ({
   // cover width: the cover is inset from the screen edges, so that is where
   // the host rests the next one — and a shorter travel would land it beside
   // the slot rather than in it.
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
   const rad = useRadius();
   // Square at the window's edges; the card's rounding everywhere else.
   const coverCorner = layout.bleed ? 0 : rad.card;
@@ -94,7 +94,7 @@ const PlayingMain: React.FC<PlayingMainProps> = ({
     [currentCover, currentIndex, repeatMode, getQueue, queueVersion],
   );
   const showQualityBadge = useSelector(selectShowQualityBadge);
-  const { expansion, fullCover, scrollY, coverSwipeX, beginCoverSlide } = usePlayerExpansion();
+  const { expansion, fullCover, coverSwipeX, beginCoverSlide, surfaceRef } = usePlayerExpansion();
 
   // The cover itself is drawn by the player host, one layer up, so a single
   // image can travel between here and the playing bar instead of one being
@@ -102,55 +102,28 @@ const PlayingMain: React.FC<PlayingMainProps> = ({
   // job of telling the host where that hole is.
   const coverSlotRef = useRef<View>(null);
   const measureCoverSlot = useCallback(() => {
-    // Where the surface was when the question was asked. The undo below has
-    // to be against this expansion rather than whatever it has become by the
-    // time the answer comes back.
-    const askedAt = expansion.value;
-    coverSlotRef.current?.measureInWindow((x, y, slotWidth) => {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    // Against the player's surface rather than the window. The surface is
+    // translated down by up to a whole screen while the player is closed or
+    // moving, and a window measurement has to undo that with an `expansion`
+    // read at the same moment. The two part ways when the app is left as the
+    // player opens: `expansion` reaches 1 while the view tree is still where it
+    // was, and the cover was stored a screen too low. `measureLayout` leaves out
+    // both that travel and the page's scroll, so there is nothing to undo.
+    coverSlotRef.current?.measureLayout(surface, (x, y, slotWidth) => {
       if (slotWidth <= 0) return;
-      // `measureInWindow` reports where the slot is *right now*, and right now
-      // the player's surface is usually somewhere it will not stay: it is
-      // translated down by a whole screen height while closed, and the list
-      // under it may be scrolled. Taken raw, a measurement made at any moment
-      // but a settled, unscrolled open stored a slot roughly one screen below
-      // where the cover would be drawn — so the artwork flew off the screen
-      // and only snapped into place once the player landed and re-measured.
-      // That is the first open of a session, which never had a corrected rect
-      // to use, and it is why every later open looked right.
-      //
-      // Undo both, so the rect always means "where the slot sits when the
-      // player is open and unscrolled" no matter when it was taken.
-      //
-      // Only if `y` and the expansion it is undone against are the same
-      // moment, though. `measureInWindow` answers a frame or more later, and
-      // the spring is at its fastest exactly as it passes 1 — so a
-      // measurement taken across any movement is skewed by the surface travel
-      // between the two, which is points rather than rounding. Drop it and
-      // let the reaction below take another once the spring is still; that is
-      // the small correction that used to land under the eye as the artwork
-      // settled.
-      if (!measurementHeldStill(askedAt, expansion.value)) return;
       fullCover.value = {
         x,
-        y: restingSlotY(y, expansion.value, windowHeight, scrollY.value),
+        y,
         size: slotWidth,
         radius: coverCorner,
       };
     });
-  }, [fullCover, expansion, scrollY, windowHeight, coverCorner]);
+  }, [fullCover, surfaceRef, coverCorner]);
 
   // Re-measure when the player comes to rest at either end: the lyrics preview
   // and the optional cards arrive after the first layout and can move this.
-  // Safe at both ends now that the measurement undoes the surface offset
-  // itself — before that, measuring while closed stored a slot a screen too
-  // low and broke the very next open.
-  //
-  // "At rest" is a band around each end, not `>= 1`: `PLAYER_SPRING` does not
-  // clamp its overshoot, so the player passes 1 at its highest speed and
-  // stays above it for the whole ring-down. Treating that as arrived measured
-  // the slot mid-flight — and since the spring crosses back through the band
-  // on its way to settling, the accurate measurement arrived second and moved
-  // the artwork after it had apparently landed.
   useAnimatedReaction(
     () => isAtRest(expansion.value),
     (atRest, wasAtRest) => {
