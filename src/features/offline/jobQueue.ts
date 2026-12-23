@@ -6,6 +6,18 @@
  * — can be exercised without a filesystem or a React tree.
  */
 
+/**
+ * A track's transfer was paused, because the app left the foreground, with
+ * its progress saved. Its job is not done and has not failed: it stays queued
+ * for the next run, which continues from those bytes.
+ */
+export class DownloadPausedError extends Error {
+  constructor() {
+    super('Download paused');
+    this.name = 'DownloadPausedError';
+  }
+}
+
 export type QueueJob<TTrack> = {
   id: string;
   tracks: TTrack[];
@@ -96,6 +108,12 @@ export function createDownloadJobRunner<
           const results = await Promise.allSettled(
             pending.map(track => deps.downloadTrack(track, job.collectionId))
           );
+          // The app is going to the background. Taking a paused track as done
+          // would drop the job and leave the song half downloaded for good, so
+          // the job stays as it is and this run ends; the next one resumes it.
+          if (results.some(result => result.status === 'rejected' && result.reason instanceof DownloadPausedError)) {
+            return;
+          }
           const stillFailing = pending.filter((_, index) => results[index].status === 'rejected');
           if (stillFailing.length === 0) break;
 

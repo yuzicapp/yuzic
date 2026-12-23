@@ -12,7 +12,7 @@ import {
   cleanupStagingFiles,
   ensureDownloadDir,
 } from './filesystem';
-import { createDownloadJobRunner } from './jobQueue';
+import { createDownloadJobRunner, DownloadPausedError } from './jobQueue';
 import type { OfflineStore } from './offlineStore';
 import { orphanedTrackIds } from './removal';
 import {
@@ -85,6 +85,9 @@ export function createOfflineDownloader(deps: OfflineDownloaderDeps) {
   const { store, progress } = deps;
   const runner = createDownloadJobRunner<Song, PersistedDownloadJob>();
   const active = new Map<string, FileSystem.DownloadResumable>();
+  // Transfers `pauseActive` stopped on purpose. A paused transfer resolves
+  // just as a cancelled one does, and only this tells the two apart.
+  const pausing = new Set<string>();
 
   const setResumables = (next: PersistedResumable[]) => store.setResumables(next);
 
@@ -148,7 +151,11 @@ export function createOfflineDownloader(deps: OfflineDownloaderDeps) {
         result = await runWithSession(BACKGROUND_FILE_OPTIONS);
       }
       // Undefined when the transfer was cancelled or paused: nothing to record.
-      if (!result) return;
+      // A pause is not the end of the job, which has to stay queued to resume.
+      if (!result) {
+        if (pausing.has(trackId)) throw new DownloadPausedError();
+        return;
+      }
       if (result.status < 200 || result.status >= 300) throw new Error(`Download failed (${result.status})`);
 
       const extension = extensionFromContentType(headerValue(result.headers, 'Content-Type'));
@@ -192,7 +199,10 @@ export function createOfflineDownloader(deps: OfflineDownloaderDeps) {
       progress.clear(trackId);
       // The staging file is scratch — unless this transfer was paused on
       // purpose and its state saved, in which case those bytes are the point.
-      const held = store.resumables().some(entry => entry.trackId === trackId && entry.resumeData);
+      // A pause gets here before `pauseActive` has written its state down.
+      const held = pausing.has(trackId)
+        || store.resumables().some(entry => entry.trackId === trackId && entry.resumeData);
+      pausing.delete(trackId);
       if (!held) await FileSystem.deleteAsync(stagingPath, { idempotent: true }).catch(() => {});
       store.setDownloading(trackId, false);
     }
@@ -255,19 +265,21 @@ export function createOfflineDownloader(deps: OfflineDownloaderDeps) {
 
     /**
      * Writes down where every in-flight transfer had got to, so the next
-     * launch continues from those bytes. Pausing resolves the transfer as
-     * "nothing to record", which leaves its staging file in place.
+     * launch continues from those bytes. A paused transfer keeps its staging
+     * file and its job, so the next run picks it up where it stopped.
      */
     async pauseActive(): Promise<void> {
       const entries = [...active.entries()];
       if (!entries.length) return;
       const saved = await Promise.all(entries.map(async ([trackId, resumable]): Promise<PersistedResumable | null> => {
+        pausing.add(trackId);
         try {
           const state = await resumable.pauseAsync();
           if (!state.resumeData) return null;
           return { trackId, url: state.url, fileUri: state.fileUri, resumeData: state.resumeData, savedAt: Date.now() };
         } catch {
-          // Already finished or failed: nothing to pause, so it starts over.
+          // Already finished or failed: nothing was paused.
+          pausing.delete(trackId);
           return null;
         }
       }));

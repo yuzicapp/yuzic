@@ -93,6 +93,28 @@ describe('createOfflineDownloader', () => {
     expect(store.tracks()).toEqual([]);
   });
 
+  it('keeps the job and the partial of a transfer paused by leaving the app', async () => {
+    let finish: (value: undefined) => void = () => {};
+    (FileSystem.createDownloadResumable as jest.Mock).mockReturnValue({
+      downloadAsync: () => new Promise(resolve => { finish = resolve; }),
+      // Expo resolves a paused transfer's download as undefined, like a cancel.
+      pauseAsync: async () => { finish(undefined); return { url: 'u', fileUri: 'f', resumeData: '500' }; },
+    });
+    const { store, downloader } = setup();
+    const track = song('5');
+
+    const run = downloader.enqueue({ id: 'track:5', type: 'track', tracks: [track] });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await downloader.pauseActive();
+    await run;
+
+    expect(store.jobs().map(job => job.id)).toEqual(['track:5']);
+    expect(store.jobs()[0].attempts).toBeUndefined();
+    expect(store.resumables()).toMatchObject([{ trackId: track.localId, resumeData: '500' }]);
+    expect(store.isDownloaded(track.localId)).toBe(false);
+    expect(FileSystem.deleteAsync).not.toHaveBeenCalledWith('/docs/downloads/audio/' + track.localId + '.part', expect.anything());
+  });
+
   it('holds queued jobs, untouched, while the connection does not allow downloading', async () => {
     const { store, downloader } = setup({ mayDownload: false });
 

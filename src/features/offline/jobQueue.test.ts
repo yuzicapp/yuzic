@@ -1,4 +1,4 @@
-import { createDownloadJobRunner, type JobRunDeps, type QueueJob } from './jobQueue';
+import { createDownloadJobRunner, DownloadPausedError, type JobRunDeps, type QueueJob } from './jobQueue';
 
 type Track = { id: string };
 type Job = QueueJob<Track>;
@@ -65,6 +65,26 @@ describe('download job runner', () => {
 
     expect(h.downloaded).toEqual(['a', 'b']);
     expect(h.remainingJobs()).toEqual([]);
+  });
+
+  it('keeps a job whose track was paused, and stops the run', async () => {
+    // The app left the foreground mid-transfer. The job has to survive so the
+    // next run resumes it, without it counting as a failed attempt.
+    const h = harness([job('job-1', ['a', 'b', 'c', 'd']), job('job-2', ['e'])], {
+      concurrency: 2,
+      downloadTrack: async track => {
+        if (track.id === 'b') throw new DownloadPausedError();
+        h.downloaded.push(track.id);
+      },
+    });
+
+    await createDownloadJobRunner<Track, Job>().run(h.deps);
+
+    expect(h.downloaded).toEqual(['a']);
+    expect(h.remainingJobs().map(item => item.id)).toEqual(['job-1', 'job-2']);
+    expect(h.rescheduled).toEqual([]);
+    expect(h.dropped).toEqual([]);
+    expect(h.delays).toEqual([]);
   });
 
   it('drains every queued job in one run', async () => {
