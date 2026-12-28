@@ -88,7 +88,7 @@ function modelFor(cover: CoverSource): ArtistScreenModel {
     resolved: null,
     topTracks: [],
     similarArtists: [],
-    discography: { ownedAlbums: [], ownedSingles: [], unownedAlbums: [], unownedSingles: [] },
+    discography: { ownedAlbums: [], ownedSingles: [], serverAlbums: [], unownedAlbums: [], unownedSingles: [] },
     counts: { albums: 1, songs: 13 },
   }
 }

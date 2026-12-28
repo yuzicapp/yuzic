@@ -1069,7 +1069,8 @@
       "popularOnDeezer": "Deezer 热门",
       "similarArtists": "相似歌手",
       "bio": "简介",
-      "topSongs": "热门歌曲"
+      "topSongs": "热门歌曲",
+      "serverAlbums": "此服务器上的专辑"
     },
     "showMore": "还有 {{count}} 个",
     "showUnowned": "你未拥有的 {{count}} 个",
@@ -1516,7 +1517,7 @@
       "info": "歌手信息"
     },
     "info": {
-      "albums": "专辑数",
+      "albums": "音乐库中的专辑数",
       "plays": "播放次数"
     },
     "downloadAllFailed": "部分专辑下载失败。",

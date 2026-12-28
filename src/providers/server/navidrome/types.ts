@@ -170,7 +170,7 @@ interface SubsonicResponseBody {
   error?: SubsonicError;
   song?: SubsonicSong;
   album?: SubsonicAlbum;
-  artist?: SubsonicArtist;
+  artist?: SubsonicArtist & { album?: SubsonicAlbum[] | SubsonicAlbum };
   artists?: { index?: SubsonicArtistIndex[] };
   albumList?: { album?: SubsonicAlbumListEntry[] };
   genres?: { genre?: SubsonicGenreEntry[] };

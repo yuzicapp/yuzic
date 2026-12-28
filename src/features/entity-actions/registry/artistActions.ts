@@ -11,6 +11,7 @@ export interface ArtistActionContext extends BaseActionContext {
   artist: Artist;
   t: (key: string, opts?: Record<string, unknown>) => string;
   colors: { secondary: string; subtext: string };
+  hasAlbums: boolean;
   playbackDisabled: boolean;
   songsLoading: boolean;
   isDownloaded: boolean;
@@ -90,7 +91,7 @@ export const artistActions: ActionDef<Ctx>[] = [
     icon: ctx => ctx.isDownloaded
       ? React.createElement(CheckCircle, { size: sz, color: ctx.colors.subtext })
       : React.createElement(ArrowDownCircle, { size: sz, color: ctx.colors.secondary }),
-    visible: () => true,
+    visible: ctx => ctx.hasAlbums,
     enabled: ctx => !(ctx.isDownloaded || ctx.isDownloading),
     loading: ctx => ctx.isDownloading,
     dimLabel: ctx => ctx.isDownloaded || ctx.isDownloading,

@@ -93,6 +93,7 @@ export function useArtistOptionsActions(
 
   const ctx: ArtistActionContext = {
     kind: 'artist', origin: 'library', artist, t, colors, close: opts.close,
+    hasAlbums: artistAlbums.length > 0,
     playbackDisabled, songsLoading, isDownloaded, isDownloading, isGeneratingPlaylist, canGeneratePlaylist,
     hasExternalSources: enabledSources.length > 0, hideGoToArtist: opts.hideGoToArtist,
     handlers: {

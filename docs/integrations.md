@@ -159,6 +159,17 @@ mapper reports a real gap rather than a URL that 404s — Navidrome 0.64+ omits
 `coverArt`, Jellyfin/Emby report no `ImageTags.Primary` — and names the item,
 so cover resolution can try the library's copy and then the Artwork backups.
 
+**Albums on this server.** A Subsonic server can include playable albums in
+`getArtist.view` that are absent from the synced `getAlbumList.view` catalog
+(#349). The artist page lists these separately and counts each album ID once.
+Opening one uses the usual `getAlbum.view` path with playback, favourites and
+offline downloads. Browsing the list requires no extra request or external
+catalog integration. Artist-wide play, shuffle and download cover the synced
+albums only. When specific music folders are selected, Yuzic uses only the
+synced catalog for server releases because `getArtist.view` does not identify
+each album's folder. While offline, the extra section shows only albums
+whose details are already cached.
+
 **Subsonic lyrics come from two endpoints.** OpenSubsonic's
 `getLyricsBySongId.view` first: it can return several lists (synced beside
 plain, or one per language), and the app takes a synced one with lines, else

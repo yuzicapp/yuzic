@@ -106,6 +106,10 @@ export default function LocalActionRow({ artist }: { artist: Artist }) {
     }
   }, [isDownloadingAll, isArtistDownloading, isArtistFullyDownloaded, artistAlbums, downloadAlbumById]);
 
+  // Artist-wide operations use the synced library. Albums listed only by
+  // the server have their own play and download actions on the album row.
+  if (!artistAlbums.length) return null;
+
   return (
     <DetailActionRow style={styles.buttonRow}>
       <DetailCircleAction

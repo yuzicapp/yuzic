@@ -55,7 +55,7 @@ export async function getArtist(
   identity: ArtistIdentity,
   deps: ArtistRepositoryDeps
 ): Promise<Artist> {
-  const base = await deps.api.get(identity.nativeId);
+  const { artist: base } = await deps.api.get(identity.nativeId);
   const matched = matchArtistToLibrary(
     { externalIds: base.externalIds, name: base.name },
     deps.libraryArtists

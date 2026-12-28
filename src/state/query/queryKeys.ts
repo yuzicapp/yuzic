@@ -4,7 +4,8 @@
 export enum QueryKeys {
 	Album = 'album',
 	Albums = 'albums',
-	Artist = 'artist',
+	/** v2 stores ArtistDetail. Persisted v1 entries held the bare artist. */
+	Artist = 'artist-v2',
 	Artists = 'artists',
 	Playlist = 'playlist',
 	Playlists = 'playlists',

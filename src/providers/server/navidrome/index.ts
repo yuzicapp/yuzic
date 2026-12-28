@@ -26,7 +26,7 @@ import { startScan } from "./auth/startScan";
 import { getAlbum } from "./albums/getAlbum";
 import { getAlbumList } from "./albums/getAlbumList";
 
-import { getArtistWithBiography } from "./artists/getArtist";
+import { getArtistDetail } from "./artists/getArtist";
 import { getArtists } from "./artists/getArtists";
 
 import { getPlaylists } from "./playlists/getPlaylists";
@@ -185,9 +185,9 @@ export const createNavidromeAdapter = (server: Server): ApiAdapter => {
   const artists: ArtistsApi = {
     list: async () => fromFolders(c => getArtists(c, provenance), (a) => a.nativeId),
     get: async (id: string) => {
-      const artist = await getArtistWithBiography(client, id, provenance);
-      if (!artist) throw new Error("Artist not found");
-      return artist;
+      const detail = await getArtistDetail(client, id, provenance, { includeAlbums: musicFolderIds.length === 0 });
+      if (!detail) throw new Error("Artist not found");
+      return detail;
     },
     getTopSongs: async (artistName, limit) => getTopSongs(client, provenance, artistName, limit),
   };

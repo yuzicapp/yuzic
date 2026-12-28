@@ -37,7 +37,7 @@ type ArtistContentItem =
   | { kind: 'section'; id: string; title: string }
   | { kind: 'localAlbum'; id: string; album: Album }
   | { kind: 'externalAlbum'; id: string; album: Album }
-  | { kind: 'showMore'; id: string; target: 'albums' | 'singles'; remaining: number }
+  | { kind: 'showMore'; id: string; target: 'albums' | 'singles' | 'serverAlbums'; remaining: number }
   | { kind: 'showUnowned'; id: string; target: 'albums' | 'singles'; count: number }
   | { kind: 'similar'; id: string }
   | { kind: 'bio'; id: string }
@@ -73,7 +73,7 @@ export default function ArtistContent({ model }: Props) {
   const [showUnownedSingles, setShowUnownedSingles] = useState(false)
 
   const { artist, isLocal, discography } = model
-  const { ownedAlbums, ownedSingles, unownedAlbums, unownedSingles } = discography
+  const { ownedAlbums, ownedSingles, serverAlbums, unownedAlbums, unownedSingles } = discography
 
   const items = useMemo<ArtistContentItem[]>(() => {
     const rows: ArtistContentItem[] = []
@@ -121,6 +121,19 @@ export default function ArtistContent({ model }: Props) {
         }
       }
 
+      if (serverAlbums.length > 0) {
+        rows.push({ kind: 'section', id: 'server-albums-section', title: t('artist.sections.serverAlbums') })
+        for (const album of serverAlbums.slice(0, visibleAlbumsCount)) {
+          rows.push({ kind: 'localAlbum', id: `album-${album.localId}`, album })
+        }
+        if (serverAlbums.length > visibleAlbumsCount) {
+          rows.push({
+            kind: 'showMore', id: 'show-more-server-albums', target: 'serverAlbums',
+            remaining: serverAlbums.length - visibleAlbumsCount,
+          })
+        }
+      }
+
       rows.push({ kind: 'similar', id: 'similar-artists' })
       rows.push({ kind: 'bio', id: 'bio' })
     } else {
@@ -151,7 +164,7 @@ export default function ArtistContent({ model }: Props) {
     }
 
     return rows
-  }, [artist, isLocal, ownedAlbums, ownedSingles, unownedAlbums, unownedSingles, model.similarArtists, visibleAlbumsCount, visibleSinglesCount, showUnownedAlbums, showUnownedSingles, t])
+  }, [artist, isLocal, ownedAlbums, ownedSingles, serverAlbums, unownedAlbums, unownedSingles, model.similarArtists, visibleAlbumsCount, visibleSinglesCount, showUnownedAlbums, showUnownedSingles, t])
 
   const renderContent = useCallback((item: ArtistContentItem) => {
     if (item.kind === 'mostPlayed') {

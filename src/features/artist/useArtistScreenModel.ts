@@ -13,10 +13,9 @@ import type { Artist } from '@/domain/entities/Artist';
 import type { Song } from '@/domain/entities/Song';
 import type { ResolvedArtist } from './resolveArtistDetails';
 import { useArtist } from '@/features/artist/useArtist';
-import { useArtists } from '@/features/artist/useArtists';
-import { useArtistAlbums } from '@/features/artist/useArtistAlbums';
 import { useArtistExternalDiscography } from '@/features/artist/useArtistExternalDiscography';
-import { useTracks } from '@/features/song/useTracks';
+import { albumsByArtist } from '@/features/library/catalogStore';
+import { useCatalogStore } from '@/features/library/useCatalogStore';
 import { matchArtistToLibrary } from '@/features/library/matchToLibrary';
 import { useExternalArtistLookup } from '@/features/sources/registry';
 import { useArtistDetails } from './useArtistDetails';
@@ -33,7 +32,7 @@ export type ArtistRouteParams = {
 
 export type ArtistScreenModel = {
   status: 'loading' | 'not-found' | 'error' | 'ready';
-  /** In the user's library, vs. a browse-only lookup from an external source. */
+  /** The active server can address this artist, even before any albums sync. */
   isLocal: boolean;
   artist: Artist | null;
   /** True when a local artist is showing persisted-cache data because the
@@ -53,15 +52,10 @@ export type ArtistScreenModel = {
   counts: { albums: number; songs: number };
 };
 
-function useLocalArtist(id: string | null) {
-  const local = useArtist(id ?? '');
-  return id ? local : { artist: null, isLoading: false, error: null, degraded: false };
-}
-
 export function useArtistScreenModel(params: ArtistRouteParams): ArtistScreenModel {
   const { id, source, artistId, mbid, name, forceExternal } = params;
-  const { artists } = useArtists();
-  const { tracks: libraryTracks } = useTracks();
+  const store = useCatalogStore();
+  const { artists } = store.catalog;
 
   // Re-resolved only when the route's own identity params change (a genuine
   // navigation to a different artist) — not when `artists` changes on its
@@ -77,7 +71,7 @@ export function useArtistScreenModel(params: ArtistRouteParams): ArtistScreenMod
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, forceExternal, name, artistId, mbid]);
 
-  const local = useLocalArtist(resolvedLocalId);
+  const local = useArtist(resolvedLocalId ?? '');
   const externalEnabled = !resolvedLocalId && !!(artistId || mbid || name);
   const external = useExternalArtistLookup({ enabled: externalEnabled, source, artistId: artistId ?? null, mbid: mbid ?? null, name: name ?? null });
 
@@ -86,45 +80,30 @@ export function useArtistScreenModel(params: ArtistRouteParams): ArtistScreenMod
 
   const resolved = useArtistDetails(artist);
 
-  const localAlbums = useArtistAlbums(isLocal ? (artist?.nativeId ?? '') : '');
   const { data: externalDiscography } = useArtistExternalDiscography(
     isLocal ? (artist?.name ?? null) : null,
     isLocal && !!artist
   );
 
-  const songCountByAlbumId = useMemo(() => {
-    const counts = new Map<string, number>();
-    libraryTracks.forEach(track => {
-      counts.set(track.album.localId, (counts.get(track.album.localId) ?? 0) + 1);
-    });
-    return counts;
-  }, [libraryTracks]);
-
   const discography = useMemo<ClassifiedDiscography>(() => {
-    if (isLocal) return classifyDiscography(localAlbums, songCountByAlbumId, externalDiscography ?? null);
-    // External mode has nothing "owned" to separate out — every release the
-    // source reports is unowned by definition, so classifying against an
-    // empty library sorts them the same way `classifyDiscography` sorts
-    // everything else, without a second sort implementation.
-    const ext = external.data;
-    const classified = classifyDiscography([], new Map(), { albums: ext?.albums ?? [], singles: ext?.singles ?? [] });
-    return {
-      ownedAlbums: [],
-      ownedSingles: [],
-      unownedAlbums: classified.unownedAlbums,
-      unownedSingles: classified.unownedSingles,
-    };
-  }, [isLocal, localAlbums, songCountByAlbumId, externalDiscography, external.data]);
-
-  const artistTrackIds = useMemo(
-    () => (artist ? libraryTracks.filter(t => t.artist.localId === artist.localId).length : 0),
-    [libraryTracks, artist]
-  );
+    if (isLocal) {
+      const localAlbums = artist ? albumsByArtist(store, artist.localId) : [];
+      return classifyDiscography(localAlbums, store, externalDiscography, local.serverAlbums);
+    }
+    // External mode supplies only previews, with the same sorting as above.
+    return classifyDiscography([], store, external.data);
+  }, [isLocal, artist, store, local.serverAlbums, externalDiscography, external.data]);
 
   const counts = useMemo(() => ({
-    albums: isLocal ? localAlbums.length : (external.data ? external.data.albums.length + external.data.singles.length : 0),
-    songs: isLocal ? artistTrackIds : 0,
-  }), [isLocal, localAlbums.length, external.data, artistTrackIds]);
+    albums: isLocal
+      ? discography.ownedAlbums.length + discography.ownedSingles.length + discography.serverAlbums.length
+      : discography.unownedAlbums.length + discography.unownedSingles.length,
+    // The synced tracks are only a partial total when the server lists
+    // additional releases. Leave the song count out of the header then.
+    songs: isLocal && artist && !discography.serverAlbums.length
+      ? store.songIdsByArtist.get(artist.localId)?.length ?? 0
+      : 0,
+  }), [isLocal, discography, artist, store]);
 
   const topTracks = isLocal ? [] : (external.data?.topTracks ?? []);
   const similarArtists = isLocal ? [] : (external.data?.similarArtists ?? []);

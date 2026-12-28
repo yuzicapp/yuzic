@@ -1069,7 +1069,8 @@
       "popularOnDeezer": "Deezerで人気",
       "similarArtists": "似ているアーティスト",
       "bio": "概要",
-      "topSongs": "人気の曲"
+      "topSongs": "人気の曲",
+      "serverAlbums": "このサーバーのアルバム"
     },
     "showMore": "あと{{count}}件",
     "showUnowned": "未所持の{{count}}件",
@@ -1516,7 +1517,7 @@
       "info": "アーティスト情報"
     },
     "info": {
-      "albums": "アルバム",
+      "albums": "ライブラリ内のアルバム",
       "plays": "再生回数"
     },
     "downloadAllFailed": "一部のアルバムのダウンロードに失敗しました。",

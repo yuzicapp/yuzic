@@ -2,7 +2,7 @@ import type { Album } from "@/domain/entities/Album";
 import type { Artist } from "@/domain/entities/Artist";
 import type { Playlist } from "@/domain/entities/Playlist";
 import type { Song } from "@/domain/entities/Song";
-import type { AlbumDetail, PlaylistDetail } from "@/domain/entities/Detail";
+import type { AlbumDetail, ArtistDetail, PlaylistDetail } from "@/domain/entities/Detail";
 import type { CoverSource } from "@/domain/entities/Cover";
 import type { SongsApi } from "@/providers/contracts/SongsApi";
 
@@ -279,7 +279,7 @@ export interface AlbumsApi {
 
 export interface ArtistsApi {
   list(): Promise<Artist[]>;
-  get(id: string): Promise<Artist>;
+  get(id: string): Promise<ArtistDetail>;
   /**
    * Server-derived "top songs" for one artist — Subsonic's getTopSongs uses
    * Last.fm playcount rankings, Jellyfin/Emby fall back to per-user play
