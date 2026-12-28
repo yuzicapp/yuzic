@@ -80,7 +80,7 @@ export function createLocalAdapter(server: Server): ApiAdapter {
     get: async (id) => {
       const group = artistGroups().find(item => item.artistId === id);
       if (!group) throw new Error('Artist not found');
-      return mapArtist(group, provenance);
+      return { artist: mapArtist(group, provenance) };
     },
   };
 

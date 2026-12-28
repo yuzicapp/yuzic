@@ -5,7 +5,7 @@ import { useAlbums } from '@/features/album/useAlbums'
 import { useArtists } from '@/features/artist/useArtists'
 import { usePlaylists } from '@/features/playlist/usePlaylists'
 import { useTracks } from '@/features/song/useTracks'
-import { useDownload } from '@/features/offline/DownloadContext'
+import { useDownloadedItems } from './useDownloadedItems'
 import { useGenres } from '@/features/genre/useGenres'
 import { selectWantCountForActiveServer, selectWantsForActiveServer } from '@/state/redux/selectors/wantsSelectors'
 import { buildGenreRows } from '@/features/genre/genreList'
@@ -50,8 +50,8 @@ export function useLibrarySummary(): Record<LibraryEntryKey, LibraryEntrySummary
   const { artists } = useArtists()
   const { playlists } = usePlaylists()
   const { tracks } = useTracks()
-  const { getAllDownloadedCollections } = useDownload()
   const catalog = useCatalogStore()
+  const downloaded = useDownloadedItems(catalog)
   const { genres } = useGenres()
   const wantCount = useSelector(selectWantCountForActiveServer)
   const wants = useSelector(selectWantsForActiveServer)
@@ -69,18 +69,6 @@ export function useLibrarySummary(): Record<LibraryEntryKey, LibraryEntrySummary
       if (album) genreCovers.push(album.cover)
       if (genreCovers.length === MOSAIC_COVERS) break
     }
-
-    // Counted the way the downloaded screen builds its list, so the number on
-    // the row matches what opening it shows — a collection whose album has
-    // since left the library is not on that screen either.
-    // `downloadedIds` is the id `downloadAlbumById`/`downloadPlaylistById`
-    // were called with, which they hand straight to `api.albums.get`/
-    // `api.playlists.get` — i.e. `nativeId`.
-    const downloadedIds = new Set(getAllDownloadedCollections().map(c => c.id))
-    const downloaded = [
-      ...albums.filter(a => downloadedIds.has(a.nativeId)),
-      ...playlists.filter(p => downloadedIds.has(p.nativeId)),
-    ]
 
     // Deduped by album, or four songs off one record give four copies of the
     // same square. Equality between loaded entities, so `localId`.
@@ -100,7 +88,7 @@ export function useLibrarySummary(): Record<LibraryEntryKey, LibraryEntrySummary
       artists: { count: artists.length, covers: coversOf(artists) },
       tracks: { count: tracks.length, covers: trackCovers },
       genres: { count: genreRows.length, covers: genreCovers },
-      downloaded: { count: downloaded.length, covers: coversOf(downloaded) },
+      downloaded: { count: downloaded.length, covers: coversOf(downloaded.map(item => item.data)) },
       // The unified Downloads screen (offline + connected downloaders) has
       // no single count worth summarizing here — it's two different kinds
       // of activity, not one collection size — so it goes uncounted, same
@@ -118,5 +106,5 @@ export function useLibrarySummary(): Record<LibraryEntryKey, LibraryEntrySummary
       podcasts: { count: undefined, covers: [] },
       shares: { count: undefined, covers: [] },
     }
-  }, [albums, artists, playlists, tracks, genres, catalog, getAllDownloadedCollections, wantCount, wants])
+  }, [albums, artists, playlists, tracks, genres, catalog, downloaded, wantCount, wants])
 }

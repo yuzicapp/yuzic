@@ -670,6 +670,21 @@ bodies' worth of divergence.
   same album have **different** `LocalId`s and are related by matching, not by
   identity. Server adapters stamp `localId` from `client.serverId` (guarded — a
   missing server id yields no id rather than a wrong one).
+- **Detail responses** (`domain/entities/Detail.ts`) pair an entity with the
+  records loaded alongside it. `ArtistsApi.get` returns `ArtistDetail`. An
+  adapter that receives albums with the artist can return them in `albums`
+  and their references in `artist.albumIds`. The artist page and full
+  releases list share the detail query for five minutes, keyed by server,
+  artist and selected libraries. `classifyDiscography` checks each album's
+  `localId` against the whole catalog so a collaboration credited to another
+  artist still uses the synced copy. External previews are matched against
+  both sets. Extra releases stay in the detail query, leaving the catalog
+  and artist-wide actions unchanged. Offline, an extra release needs a
+  cached `AlbumDetail` to open. With all libraries selected, `useDownloadedItems`
+  uses the same detail for the Downloaded list and its Library summary when
+  a saved album or individual song is missing from the catalog. With a
+  narrower selection, only the synced catalog can establish which downloads
+  belong.
 - **Wanted is read where it is needed.** `selectIsWanted(localId)`
   (`state/redux/selectors/wantsSelectors.ts`), used by
   `features/entity-actions/shared/wantActions.ts` — the Wants system is its own

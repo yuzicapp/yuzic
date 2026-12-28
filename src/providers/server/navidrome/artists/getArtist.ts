@@ -1,10 +1,15 @@
 import type { Artist } from "@/domain/entities/Artist";
+import type { ArtistDetail } from "@/domain/entities/Detail";
 import type { Provenance } from "@/domain/identity/Provenance";
 import type { NavidromeClient } from "../client";
+import { mapAlbum } from "../mapAlbum";
 import { mapArtist } from "../mapArtist";
-import { SubsonicResponse } from "../types";
+import type { SubsonicResponse } from "../types";
 
-type GetArtistResult = Artist | null;
+async function fetchArtist(client: NavidromeClient, artistId: string) {
+  const raw = await client.request<SubsonicResponse>("getArtist.view", { id: artistId });
+  return raw?.["subsonic-response"]?.artist;
+}
 
 /**
  * Navidrome's own biography, as plain text. It arrives from whichever agent
@@ -20,41 +25,55 @@ export function plainBiography(raw: string | undefined): string | undefined {
   return text || undefined;
 }
 
+/** Album lookups only need the artist's picture. Skip mapping the whole discography. */
 export async function getArtist(
   client: NavidromeClient,
   artistId: string,
   provenance: Provenance
-): Promise<GetArtistResult> {
-  const raw = await client.request<SubsonicResponse>("getArtist.view", { id: artistId });
-  const artist = raw?.["subsonic-response"]?.artist;
-  if (!artist) return null;
-
-  return mapArtist(artist, provenance);
+): Promise<Artist | null> {
+  const artist = await fetchArtist(client, artistId);
+  return artist ? mapArtist(artist, provenance) : null;
 }
 
 /**
- * One artist, with the biography Navidrome already fetched for it — for the
- * artist page, which shows one. (An album lookup only wants the artist's
- * picture and uses `getArtist`.)
+ * A server can return playable albums in getArtist that it leaves out of
+ * getAlbumList. Keep them alongside the artist for the detail page (#349).
  *
  * `getArtist` carries no biography; `getArtistInfo2` does, and asking for it
  * is what keeps the app from sending the artist to Last.fm for a bio the
  * server has. The info call is best-effort — an artist without one is still
  * an artist.
  */
-export async function getArtistWithBiography(
+export async function getArtistDetail(
   client: NavidromeClient,
   artistId: string,
-  provenance: Provenance
-): Promise<GetArtistResult> {
-  const [artist, info] = await Promise.all([
-    getArtist(client, artistId, provenance),
+  provenance: Provenance,
+  { includeAlbums = true } = {}
+): Promise<ArtistDetail | null> {
+  const [dto, info] = await Promise.all([
+    fetchArtist(client, artistId),
     client
       .request<SubsonicResponse>("getArtistInfo2.view", { id: artistId, count: 0 })
       .catch(() => null),
   ]);
-  if (!artist) return null;
+  if (!dto) return null;
 
   const biography = plainBiography(info?.["subsonic-response"]?.artistInfo2?.biography);
-  return biography ? { ...artist, biography } : artist;
+  const artist = { ...mapArtist(dto, provenance), biography };
+  // getArtist doesn't identify each album's folder. With a selection,
+  // only the folder-filtered catalog can supply the artist's releases.
+  if (!includeAlbums) return { artist };
+
+  const entries = Array.isArray(dto.album) ? dto.album : dto.album ? [dto.album] : [];
+  const albums = entries.filter(album => !!album?.id).map(album => {
+    const creditId = album.artistId ?? artist.nativeId;
+    return mapAlbum(
+      { ...album, artistId: creditId, artist: album.artist ?? artist.name },
+      { provenance, artistCover: creditId === artist.nativeId ? artist.cover : undefined }
+    );
+  });
+  return {
+    artist: { ...artist, albumIds: albums.map(album => album.localId) },
+    albums,
+  };
 }

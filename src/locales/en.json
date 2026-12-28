@@ -1063,7 +1063,8 @@
       "popularOnDeezer": "Popular on Deezer",
       "similarArtists": "Similar artists",
       "bio": "About",
-      "topSongs": "Top songs"
+      "topSongs": "Top songs",
+      "serverAlbums": "Albums on this server"
     },
     "showMore": "{{count}} more",
     "showUnowned": "{{count}} you don't own",
@@ -1543,7 +1544,7 @@
       "info": "Artist Info"
     },
     "info": {
-      "albums": "Albums",
+      "albums": "Albums in library",
       "plays": "Plays"
     },
     "downloadAllFailed": "Some albums failed to download.",

@@ -25,7 +25,7 @@ function makeArtist(overrides: Partial<Artist> = {}): Artist {
 describe('artistRepository.getArtist', () => {
   it('asks exactly one origin (the server) for the base entity', async () => {
     const artist = makeArtist();
-    const get = jest.fn().mockResolvedValue(artist);
+    const get = jest.fn().mockResolvedValue({ artist });
     const identity: ArtistIdentity = { kind: 'server', nativeId: '1' };
     const deps: ArtistRepositoryDeps = { api: { get }, libraryArtists: [] };
 
@@ -43,7 +43,7 @@ describe('artistRepository.getArtist', () => {
       localId: makeLocalId('artist', SERVER, '999'),
       externalIds: { mbid: 'abc' },
     });
-    const get = jest.fn().mockResolvedValue(fetched);
+    const get = jest.fn().mockResolvedValue({ artist: fetched });
 
     const result = await getArtist(
       { kind: 'server', nativeId: '1' },
@@ -55,7 +55,7 @@ describe('artistRepository.getArtist', () => {
 
   it('falls back to the fetched record when nothing in the library matches', async () => {
     const fetched = makeArtist();
-    const get = jest.fn().mockResolvedValue(fetched);
+    const get = jest.fn().mockResolvedValue({ artist: fetched });
 
     const result = await getArtist(
       { kind: 'server', nativeId: '1' },

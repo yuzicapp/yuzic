@@ -328,6 +328,7 @@ function artistCtx(overrides: Partial<ArtistActionContext> = {}): ArtistActionCo
   return {
     kind: 'artist', origin: 'library',
     artist: {} as ArtistActionContext['artist'],
+    hasAlbums: true,
     t, colors: { secondary: '#000', subtext: '#666' }, close: noop,
     playbackDisabled: false, songsLoading: false, isDownloaded: false, isDownloading: false,
     isGeneratingPlaylist: false, canGeneratePlaylist: false, hasExternalSources: false, hideGoToArtist: false,
@@ -337,6 +338,11 @@ function artistCtx(overrides: Partial<ArtistActionContext> = {}): ArtistActionCo
 }
 
 describe('artistActions', () => {
+  it('only offers an artist-wide download for albums in the library', () => {
+    expect(resolveActions(artistActions, artistCtx({ hasAlbums: false })).map(a => a.id)).not.toContain('download');
+    expect(resolveActions(artistActions, artistCtx({ hasAlbums: true })).map(a => a.id)).toContain('download');
+  });
+
   it('hides goToArtist when already on the artist screen', () => {
     expect(resolveActions(artistActions, artistCtx({ hideGoToArtist: true })).map(a => a.id)).not.toContain('goToArtist');
     expect(resolveActions(artistActions, artistCtx({ hideGoToArtist: false })).map(a => a.id)).toContain('goToArtist');

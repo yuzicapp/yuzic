@@ -20,11 +20,10 @@ import { useArtistScreenModel, type ArtistRouteParams } from './useArtistScreenM
  * every other collection already uses answers that better — it sorts, it
  * switches to a grid, and it scrolls.
  *
- * Which releases is decided by the caller rather than here, because the artist
- * screen deliberately keeps what you own apart from what you don't: a "see
- * all" opens the group it was sitting under, not a merge of both.
+ * The caller picks the group so "show more" stays within synced releases,
+ * additional server albums or an external catalog.
  */
-type ReleaseGroup = 'albums' | 'singles'
+type ReleaseGroup = 'albums' | 'singles' | 'serverAlbums'
 type ReleaseScope = 'owned' | 'external'
 
 type Params = ArtistRouteParams & { group?: ReleaseGroup; scope?: ReleaseScope }
@@ -41,25 +40,25 @@ export default function ArtistReleasesScreen() {
   const [sortOrder, setSortOrder] = useState<SortOrder>('year')
 
   const model = useArtistScreenModel(artistParams)
-  const { ownedAlbums, ownedSingles, unownedAlbums, unownedSingles } = model.discography
+  const { ownedAlbums, ownedSingles, serverAlbums, unownedAlbums, unownedSingles } = model.discography
 
   const releases = useMemo(() => {
+    if (group === 'serverAlbums') return serverAlbums
     if (scope === 'external') return group === 'albums' ? unownedAlbums : unownedSingles
     return group === 'albums' ? ownedAlbums : ownedSingles
-  }, [group, scope, ownedAlbums, ownedSingles, unownedAlbums, unownedSingles])
+  }, [group, scope, ownedAlbums, ownedSingles, serverAlbums, unownedAlbums, unownedSingles])
 
   const items = useMemo<LibraryItem[]>(
     () => sortItems(releases.map(album => ({ kind: 'album' as const, data: album })), sortOrder, EMPTY_SORT_STATS),
     [releases, sortOrder]
   )
 
-  // The artist names the screen; the section says which half of their work
-  // this is, which is what the caller came from.
+  // Keep the section name from the artist page alongside the count.
   const title = model.artist?.name ?? t(`artist.sections.${group}`)
   const subtitle = `${t(`artist.sections.${group}`)} · ${
-    group === 'albums'
-      ? t('library.count.albums', { count: items.length })
-      : t('library.count.items', { count: items.length })
+    group === 'singles'
+      ? t('library.count.items', { count: items.length })
+      : t('library.count.albums', { count: items.length })
   }`
 
   return (

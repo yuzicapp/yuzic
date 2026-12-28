@@ -185,7 +185,7 @@ export function createPlexAdapter(server: Server): ApiAdapter {
       const albumIds = (await itemTracks(id))
         .filter(entry => entry.type === 'album')
         .map(entry => makeLocalId('album', provenance, String(entry.ratingKey ?? '')));
-      return { ...mapArtist(artist, provenance), albumIds };
+      return { artist: { ...mapArtist(artist, provenance), albumIds } };
     },
   };
 

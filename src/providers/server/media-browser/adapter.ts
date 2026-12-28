@@ -135,7 +135,7 @@ export const createMediaBrowserAdapter = (
     get: async (id: string) => {
       const artist = await getArtist(client, id);
       if (!artist) throw new Error("Artist not found");
-      return artist;
+      return { artist };
     },
     // Per-user play counts, which is what the contract always said this would
     // be on a MediaBrowser server.

@@ -14,8 +14,15 @@
  * `songIds: []` could not be told apart from "not loaded yet".
  */
 import type { Album } from './Album';
+import type { Artist } from './Artist';
 import type { Playlist } from './Playlist';
 import type { Song } from './Song';
+
+export interface ArtistDetail {
+  artist: Artist;
+  /** Present when the artist response also supplies the albums behind `artist.albumIds`. */
+  albums?: Album[];
+}
 
 export interface AlbumDetail {
   album: Album;

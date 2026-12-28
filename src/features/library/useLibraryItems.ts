@@ -5,7 +5,8 @@ import { useAlbums } from '@/features/album/useAlbums'
 import { useArtists } from '@/features/artist/useArtists'
 import { usePlaylists } from '@/features/playlist/usePlaylists'
 import { useTracks } from '@/features/song/useTracks'
-import { useDownload } from '@/features/offline/DownloadContext'
+import { useCatalogStore } from './useCatalogStore'
+import { useDownloadedItems } from './useDownloadedItems'
 import {
   selectSongLastPlayedAt,
   selectSongPlayCounts,
@@ -60,7 +61,8 @@ export function useLibraryItems(
   const { artists, isLoading: artistsLoading } = useArtists()
   const { playlists, isLoading: playlistsLoading } = usePlaylists()
   const { tracks, isLoading: tracksLoading } = useTracks()
-  const { getAllDownloadedCollections, getAllDownloadedTracks } = useDownload()
+  const catalog = useCatalogStore()
+  const downloaded = useDownloadedItems(catalog, type === 'downloaded')
 
   const stats = useMemo<SortStats>(
     () => ({
@@ -82,24 +84,6 @@ export function useLibraryItems(
   const serverId = useSelector(selectActiveServerId)
   const ratingOverrides = useSelector(selectRatingOverrides(serverId ?? undefined))
   const ratingsForSort = usesRatings(sortOrder) ? ratingOverrides : EMPTY_RATINGS
-
-  // Tracks saved on their own rather than as part of a saved album or
-  // playlist. Without these the Downloaded collection hid every single song
-  // downloaded from a track's own options.
-  const looseDownloadedTrackIds = useMemo(() => {
-    const inCollections = new Set(getAllDownloadedCollections().flatMap(c => c.trackIds))
-    const ids = new Set<string>()
-    getAllDownloadedTracks().forEach(track => {
-      if (!inCollections.has(track.trackId)) ids.add(track.trackId)
-    })
-    return ids
-  }, [getAllDownloadedCollections, getAllDownloadedTracks])
-
-  const downloadedCollectionIds = useMemo(() => {
-    const ids = new Set<string>()
-    getAllDownloadedCollections().forEach(c => ids.add(c.id))
-    return ids
-  }, [getAllDownloadedCollections])
 
   // Only the sources this type actually draws from: a slow track sync must not
   // make the albums screen look like it is still loading.
@@ -136,14 +120,7 @@ export function useLibraryItems(
       case 'tracks':
         return tracks.map(tr => ({ kind: 'track' as const, data: tr }))
       case 'downloaded':
-        // `getAllDownloadedCollections()[].id` is the id `downloadAlbumById`/
-        // `downloadPlaylistById` were called with, which they hand straight
-        // to `api.albums.get`/`api.playlists.get` — i.e. `nativeId`.
-        return [
-          ...albums.filter(a => downloadedCollectionIds.has(a.nativeId)).map(a => ({ kind: 'album' as const, data: a })),
-          ...playlists.filter(p => downloadedCollectionIds.has(p.nativeId)).map(p => ({ kind: 'playlist' as const, data: p })),
-          ...tracks.filter(tr => looseDownloadedTrackIds.has(tr.localId)).map(tr => ({ kind: 'track' as const, data: tr })),
-        ]
+        return downloaded
       default:
         return [
           ...playlists.map(p => ({ kind: 'playlist' as const, data: p })),
@@ -151,7 +128,7 @@ export function useLibraryItems(
           ...artists.map(a => ({ kind: 'artist' as const, data: a })),
         ]
     }
-  }, [type, albums, artists, playlists, tracks, downloadedCollectionIds, looseDownloadedTrackIds])
+  }, [type, albums, artists, playlists, tracks, downloaded])
 
   const items = useMemo(
     () => sortItems(wrapped, sortOrder, statsForSort, ratingsForSort),
